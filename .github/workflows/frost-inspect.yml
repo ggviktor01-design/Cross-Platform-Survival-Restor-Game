@@ -1,0 +1,63 @@
+name: Frost World APK inspection
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/frost-inspect.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Fetch and verify the private 0.0.1 archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download 0.0.1 --repo "$GITHUB_REPOSITORY" --pattern FrostWorld-full.zip
+          echo 'a03cc44cdc3480e77adf9a1f3eda6bfc5b4c01a96e9fcc986ab632066f85409b  FrostWorld-full.zip' | sha256sum -c -
+      - name: Check APK integrity, ABI and Android dependencies without executing game code
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import io, zipfile, subprocess, tempfile, struct
+          from pathlib import PurePosixPath
+          print("## Frost World 0.0.1 — Android packages")
+          archs = set()
+          found = set()
+          with zipfile.ZipFile("FrostWorld-full.zip") as outer:
+              print("Archive entries:", len(outer.infolist()))
+              for entry in outer.infolist():
+                  if entry.is_dir(): continue
+                  leaf = PurePosixPath(entry.filename).name
+                  print("###", leaf, entry.file_size, "bytes")
+                  if not leaf.endswith(".apk"): continue
+                  found.add(leaf)
+                  with zipfile.ZipFile(io.BytesIO(outer.read(entry))) as apk:
+                      if apk.testzip() is not None: raise ValueError("Invalid APK CRC")
+                      print("CRC OK. Entries:",len(apk.namelist()))
+                      for name in apk.namelist():
+                          if name.endswith(('.cs','.csproj','.sln','Assembly-CSharp.dll','ProjectVersion.txt','global-metadata.dat')):
+                              print("-",name)
+                          if name.endswith('/data.unity3d'):
+                              with apk.open(name) as part:
+                                  print("- Unity data header", repr(part.read(32)))
+                          if not name.endswith('.so'): continue
+                          raw = apk.read(name)
+                          if not raw.startswith(b'\x7fELF'): continue
+                          machine = struct.unpack_from('<H',raw,18)[0]
+                          arch = {183:'ARM64',62:'AMD64',40:'ARM',3:'x86'}.get(machine,str(machine))
+                          archs.add(arch)
+                          print("-", name, arch, len(raw), "bytes")
+                          if name.endswith(('/libunity.so','/libil2cpp.so','/libmain.so')):
+                              with tempfile.NamedTemporaryFile() as f:
+                                  f.write(raw)
+                                  f.flush()
+                                  info = subprocess.check_output(['readelf','-d',f.name],text=True)
+                                  print("  - NEEDED:", ', '.join(x.split('[')[-1].rstrip(']') for x in info.splitlines() if '(NEEDED)' in x))
+          print("ELF architectures:",sorted(archs))
+          if not {'base.apk','split_UnityDataAssetPack.apk','split_config.arm64_v8a.apk'} <= found:
+              raise ValueError("Missing APK")
+          PY
