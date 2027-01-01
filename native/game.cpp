@@ -93,7 +93,11 @@ void world(){
   bool ok=true;
   for(auto b:goals)if(dist(p,b.pos)<2.7)ok=false;
   for(auto &b:nodes)if(dist(p,b.p)<1.97)ok=false;
-  if(ok)add(p.x,p.y,p.x<9?(rnd()<.63?0:1):p.y> -8?(rnd()<.66?2:int(rnd()*2)):3,.77f+.42f*rnd());
+  if(ok){
+   float size=.77f+.42f*rnd();
+   int kind=p.x<9?(rnd()<.63?0:1):p.y> -8?(rnd()<.66?2:int(rnd()*2)):3;
+   add(p.x,p.y,kind,size);
+  }
  }
 }
 void save(){
@@ -157,7 +161,7 @@ void step(float dt,V v){
  int near=-1;
  for(size_t i=0;i<nodes.size();i++){
   Node &n=nodes[i];n.shake=max(0.f,n.shake-dt);
-  if(n.timer>0){n.timer=max(0.f,n.timer-dt);if(!n.timer&&dist(n.p,g.p)<.8)n.timer=2;continue;}
+  if(n.timer>0){n.timer=max(0.f,n.timer-dt);if(n.timer>0)continue;}
   float d=dist(g.p,n.p);
   if(d<reach){near=i;reach=d;}
  }
@@ -673,6 +677,11 @@ void tests(){
  for(int i=0;i<60;i++)step(.03,{});
  assert(g.stock[0]>=3);
  g={};world();target=-1;pops.clear();
+ // Stand in range while a resource regenerates. Harvesting must resume.
+ g.p=nodes[0].p+V{.68f,0};nodes[0].timer=1;
+ for(int f=0;f<80;f++)step(.05,{});
+ assert(g.stock[0]>=3);
+ g={};world();target=-1;pops.clear();
  assert(!land({11,1},2)&&land({11,1},3)&&!land({19,-12},6)&&land({19,-12},7));
  char tmp[]="/tmp/HF3-XXXXXX";assert(mkdtemp(tmp));path=string(tmp)+"/test";
  for(int i=0;i<N;i++){
@@ -680,9 +689,11 @@ void tests(){
   int tries=0;
   while(missing()>=0){
    int k=missing();int prev=g.stock[k];float best=1e6;
-   for(auto &n:nodes)if(k==n.kind&&land(n.p,g.stage)&&n.timer<best){best=n.timer;g.p=n.p+V{.36,.1};}
+   for(auto &n:nodes)if(k==n.kind&&land(n.p,g.stage)&&n.timer<best){best=n.timer;g.p=n.p+V{n.p.x>25?-.88f:.88f,0};}
+   if(!(best<60))fprintf(stderr,"no resource at stage %d type %d\n",i,k);
    assert(best<60);
    for(int f=0;f<1200&&g.stock[k]==prev;f++)step(.05,{});
+   if(g.stock[k]<=prev)fprintf(stderr,"no yield at stage %d type %d wait %.2f\n",i,k,best);
    assert(g.stock[k]>prev);assert(++tries<160);
   }
   g.p=goals[i].pos+V{0,1.9};assert(land(g.p,g.stage));touch(0,620,636);
