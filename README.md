@@ -6,17 +6,19 @@ Magyar nyelvű, késő nyári 3D-s házfelújítós túlélőjáték. Egyedül v
 
 ### Indítás
 
-A [0.0.2 kiadásban](https://github.com/ggviktor01-design/Cross-Platform-Survival-Restor-Game/releases/tag/0.0.2) az AMD64 a 64 bites Intel és AMD számítógépekhez való, az ARM64 a 64 bites ARM Linuxhoz. A letöltés helyén a megfelelő parancsot futtasd.
+A [0.0.2 kiadásban](https://github.com/ggviktor01-design/Cross-Platform-Survival-Restor-Game/releases/tag/0.0.2) az AMD64 a 64 bites Intel és AMD számítógépekhez való, az ARM64 a 64 bites ARM Linuxhoz. Mindkét Linux-csomag önálló AppImage. A letöltés helyén a megfelelő parancsot futtasd.
 
 ```bash
-chmod +x DeadContract.AMD64
-./DeadContract.AMD64
+chmod +x DeadContract-AMD64.AppImage
+./DeadContract-AMD64.AppImage
 ```
 
 ```bash
-chmod +x DeadContract.ARM64
-./DeadContract.ARM64
+chmod +x DeadContract-ARM64.AppImage
+./DeadContract-ARM64.AppImage
 ```
+
+Ha a FUSE nem érhető el, az indításhoz tedd az `--appimage-extract-and-run` kapcsolót közvetlenül a fájlnév után, például `./DeadContract-AMD64.AppImage --appimage-extract-and-run`.
 
 A DeadContract.apk az Android arm64-v8a változat. Az előzeteshez ideiglenes aláírókulcs készül. Másik kulccsal aláírt későbbi csomaghoz újratelepítés kellhet, ami a telefonon tárolt helyi mentést is törölheti.
 
@@ -43,8 +45,8 @@ A gazda a menüben a Közös játék indítása gombot választja. A többiek az
 A Linux-fájl külön szerverként is indítható. Ekkor öt kliens fér el.
 
 ```bash
-./DeadContract.AMD64 --headless -- --server
-./DeadContract.ARM64 -- --join 192.168.1.25
+./DeadContract-AMD64.AppImage --headless -- --server
+./DeadContract-ARM64.AppImage -- --join 192.168.1.25
 ```
 
 A mentés a gazdánál a Godot felhasználói mappájában, a save_campaign.json fájlban van. Linuxon alapértelmezés szerint a ~/.local/share/godot/app_userdata/Dead Contract/ mappában találod. Betöltéskor a csapat a ház elé kerül. A kliensek saját kampányát a közös játék nem írja felül.
@@ -58,6 +60,8 @@ godot --headless --import
 godot --headless -- --check
 bash scripts/build_all.sh
 ```
+
+A Linux-csomagoláshoz a `squashfs-tools`, a `file` és a `curl` szükséges. A `scripts/appimage.sh` az AppImage type2-runtime ellenőrzött változatát használja. A GitHub Actions a 0.0.2-es AppImage fájlokból veszi át a rögzített futtatókörnyezeteket, és ellenőrzi a SHA-256 értéküket. Helyben a `DC_RUNTIME_DIR` változóval adható meg a két runtime fájl mappája, egyébként a szkript az AppImage tárolóból tölt le és csak az egyező változatot fogadja el.
 
 A buildhez szükséges exportmintákat, Android SDK és JDK beállításokat a .github/workflows/contract.yml mutatja. Helyben a Godot Android exporthoz aláírókulcsot is be kell állítani. A saját tartós aláíráshoz használható a DC_KEY és DC_PASSWORD GitHub-titok. A kulcs aliasa contract. Titkos kulcsot ne tegyél a forrásfájlok közé.
 

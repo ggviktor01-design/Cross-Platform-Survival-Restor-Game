@@ -50,7 +50,23 @@ jobs:
         with:
           name: scenes
           path: /tmp/photos/*.png
-      - name: Build signed APK and native Linux binaries
+      - name: Install AppImage packaging tools
+        run: command -v mksquashfs || (sudo apt-get update -qq && sudo apt-get install -y squashfs-tools)
+      - name: Reuse the pinned runtimes from the first AppImages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cache="$RUNNER_TEMP/runtimes"
+          mkdir -p "$cache"
+          if gh release download 0.0.2 --pattern 'DeadContract-*.AppImage' --dir "$cache" &&
+             test -f "$cache/DeadContract-AMD64.AppImage" && test -f "$cache/DeadContract-ARM64.AppImage"; then
+            # scripts/appimage.sh verifies both digests before packaging.
+            head -c 944632 "$cache/DeadContract-AMD64.AppImage" > "$cache/runtime-x86_64"
+            head -c 936456 "$cache/DeadContract-ARM64.AppImage" > "$cache/runtime-aarch64"
+            echo "DC_RUNTIME_DIR=$cache" >> "$GITHUB_ENV"
+          fi
+      - name: Build signed APK and native Linux AppImages
         env:
           DC_KEY: ${{ secrets.DC_KEY }}
           DC_PASSWORD: ${{ secrets.DC_PASSWORD }}
@@ -67,19 +83,19 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$DC_PASSWORD"
           bash scripts/build_all.sh "$RUNNER_TEMP/out"
           cd "$RUNNER_TEMP/out"
-          file DeadContract.AMD64 | grep x86-64
-          file DeadContract.ARM64 | grep aarch64
+          file DeadContract-AMD64.AppImage | grep x86-64
+          file DeadContract-ARM64.AppImage | grep aarch64
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$bt/apksigner" verify --verbose DeadContract.apk
           "$bt/aapt" dump badging DeadContract.apk | grep "native-code: 'arm64-v8a'"
-          timeout 60 ./DeadContract.AMD64 --headless -- --check | grep 'CONTRACT PASS'
+          timeout 60 ./DeadContract-AMD64.AppImage --appimage-extract-and-run --headless -- --check | grep 'CONTRACT PASS'
       - uses: actions/upload-artifact@v4
         with:
           name: binaries
           path: |
             ${{ runner.temp }}/out/DeadContract.apk
-            ${{ runner.temp }}/out/DeadContract.AMD64
-            ${{ runner.temp }}/out/DeadContract.ARM64
+            ${{ runner.temp }}/out/DeadContract-AMD64.AppImage
+            ${{ runner.temp }}/out/DeadContract-ARM64.AppImage
   validate-arm:
     needs: export
     runs-on: ubuntu-24.04-arm
@@ -88,8 +104,8 @@ jobs:
         with:
           name: binaries
       - run: |
-          chmod +x DeadContract.ARM64
-          timeout 60 ./DeadContract.ARM64 --headless -- --check | grep 'CONTRACT PASS'
+          chmod +x DeadContract-ARM64.AppImage
+          timeout 60 ./DeadContract-ARM64.AppImage --appimage-extract-and-run --headless -- --check | grep 'CONTRACT PASS'
   release:
     if: github.ref == 'refs/heads/main'
     needs: validate-arm
@@ -104,4 +120,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view 0.0.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Release already exists"; exit 0; fi
-          gh release create 0.0.2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Dead Contract 0.0.2 • Játszható előzetes" --notes "Android ARM64 és Linux AMD64/ARM64. Linuxon adj végrehajtási jogot az állományra. Az APK tesztaláírással készült. A játékidő hangolása folyamatban van." DeadContract.apk DeadContract.AMD64 DeadContract.ARM64
+          gh release create 0.0.2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Dead Contract 0.0.2 • Játszható előzetes" --notes "Android ARM64 és Linux AMD64/ARM64 AppImage. Linuxon adj végrehajtási jogot az állományra. Az APK tesztaláírással készült. A játékidő hangolása folyamatban van." DeadContract.apk DeadContract-AMD64.AppImage DeadContract-ARM64.AppImage

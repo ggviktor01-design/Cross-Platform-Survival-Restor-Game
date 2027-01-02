@@ -6,3 +6,5 @@
 *.AMD64
 *.ARM64
 *.idsig
+
+*.AppImage
