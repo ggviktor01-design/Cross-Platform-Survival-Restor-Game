@@ -8,6 +8,7 @@ var roof
 var fronts
 var rng=RandomNumberGenerator.new()
 var is_batch=false
+var surface_texture
 var team=["e49131","4289a5","a5503b","75a35b","8875ab"]
 const IRON="303d42"
 const WOOD="976136"
@@ -15,18 +16,29 @@ const LIGHT="f4c078"
 const CREAM="efddb4"
 
 func setup(g):
+	var image=Image.create(192,192,false,Image.FORMAT_RGBA8)
+	var random=RandomNumberGenerator.new()
+	random.seed=848
+	for y in range(192):
+		for x in range(192):
+			var u=x*TAU/192
+			var v=y*TAU/192
+			var value=clampf(.87+.042*sin(3*u+sin(7*v))+.035*sin(11*v+3*sin(6*u))+.045*cos(15*u+14*v)+random.randf_range(-.10,.10),.57,1)
+			image.set_pixel(x,y,Color(value,value,value))
+	image.generate_mipmaps()
+	surface_texture=ImageTexture.create_from_image(image)
 	var env=WorldEnvironment.new()
 	env.environment=Environment.new()
 	env.environment.background_mode=Environment.BG_COLOR
 	env.environment.background_color=Color("dfb988")
 	env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color=Color("dee7ff")
-	env.environment.ambient_light_energy=.55
+	env.environment.ambient_light_energy=.51
 	g.add_child(env)
 	var sun=DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-46,-48,0)
-	sun.light_color=Color("ffe1ad")
-	sun.light_energy=1.5
+	sun.light_color=Color("ffdda3")
+	sun.light_energy=1.19
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=45
 	sun.shadow_bias=.046
@@ -56,6 +68,10 @@ func material(tint):
 		if tint=="batch":
 			m.vertex_color_use_as_albedo=true
 			m.vertex_color_is_srgb=true
+			m.uv1_triplanar=true
+			m.uv1_world_triplanar=true
+			m.uv1_scale=Vector3.ONE*.32
+			m.albedo_texture=surface_texture
 		else:
 			m.albedo_color=Color(tint)
 			if tint=="00ff41" or tint=="ffcd69":
@@ -75,7 +91,7 @@ func part(parent,pos,size,c,shape="box",rot=Vector3.ZERO):
 	var tr=Transform3D(Basis.from_euler(rot).scaled_local(scale),pos)
 	if is_batch and parent==world_root:
 		if not batch.has(shape):batch[shape]=[]
-		batch[shape].append([tr,Color(c)])
+		batch[shape].append([tr,Color(c).srgb_to_linear()])
 		return
 	var n=MeshInstance3D.new()
 	n.mesh=geo[shape]
@@ -111,7 +127,7 @@ func wall(g,x,z,w,d,h,c):
 
 func window_at(x,z):
 	box(x,1.62,z,1.82,1.53,.1,"43392d")
-	box(x,1.62,z+.062,1.65,1.36,.06,"81acb2")
+	box(x,1.62,z+.062,1.65,1.36,.06,"6497a2")
 	for j in [-1,0,1]:
 		box(x+.81*j,1.62,z+.12,.078,1.43,.09,CREAM)
 		box(x,1.62+.68*j,z+.12,1.67,.07,.09,CREAM)
@@ -130,6 +146,17 @@ func furniture(g,p,i):
 		box(x,.007,z+(k-7.5)*d/16,w-.03,.025,d/16-.013,tint)
 		for j in range(4):
 			box(x-w*.5+rng.randf()*w,.022,z+(k-7.5)*d/16,.24,.005,.012,"785538")
+	# Layer changes affect fixtures and the walls as well as floors.
+	var side_x=x+(.5*w-.23 if x>0 else -.5*w+.23)
+	var units=int(10*float(g.progress[i])/(5*g.batches()))
+	for j in range(10):
+		var t=z+(j-4.5)*(d-.3)/10
+		var tint="d9ceb2" if j<units else "9c6443"
+		if absf(side_x)>g.width*.5-.5:
+			box(side_x,.59,t,.15,1.16,(d-.36)/10,tint)
+			if j>=units:box(side_x,.6,t,.16,.044,(d-.35)/10,"624937")
+	if layer==0:
+		for j in range(4):box(x-.75+j*.49,.083,z+.48,.24,.1,1.39,"68432c",Vector3(0,.35+j*.13,0))
 	if layer<2:
 		for j in range(19):
 			var q=p+Vector3(rng.randf_range(-1.6,1.6),.04,rng.randf_range(-1.65,1.62))
@@ -144,7 +171,7 @@ func furniture(g,p,i):
 	var fx=x-w*.24
 	var fz=rear+.93
 	if z>0:fz=z+d*.5-.9
-	if absf(fx)<1.9:fx=-1.55 if x==0 else signf(x)*2.65
+	if absf(fx)<1.9:fx=-1.55 if x==0 else signf(x)*2.78
 	g.block(Vector3(fx,.55,fz),Vector3(1.7,1.1,.84))
 	if layer<4:
 		for a in [-.73,.73]:
@@ -159,6 +186,17 @@ func furniture(g,p,i):
 			box(fx+j*.44,.77,fz+.04,.86,.12,.59,"ddbe87")
 		box(x,.044,z,w*.5,.02,d*.4,"954731" if i%2 else "38605b")
 		for j in [-1,1]:box(x,.058,z+j*d*.17,w*.48,.01,.055,"efbc69")
+	if layer>=4:
+		if i%3==0:
+			box(fx,.96,fz,.84,.21,.45,"406052")
+			for j in range(4):box(fx-.33+j*.23,1.12,fz,.09,.19,.18,"e2a04b")
+		if i%3==1:
+			box(fx,.93,fz,1.79,.16,.92,"dfc699")
+			box(fx,.96,fz,.75,.19,.48,"607c80")
+			box(fx,1.18,fz-.22,.06,.48,.06,IRON)
+		if i%3==2:
+			box(fx,.87,fz,1.81,.16,.84,"e8e3cc")
+			box(fx,.99,fz,.96,.16,.61,"acbdba")
 	if layer>=5:
 		var light=OmniLight3D.new()
 		light.position=Vector3(x,2,z)
@@ -184,7 +222,10 @@ func house_model(g):
 			box(x,1.46,z,.18,2.9,.18,WOOD)
 		for i in range(1,int(g.plan.cols)):
 			var x=i*rw-w*.5
-			if absf(x)<.1:continue
+			if absf(x)<.1:
+				for side in [-1,1]:
+					wall(g,1.12*side,s*(1.4+g.plan.depth*.55),.14,g.plan.depth*.72,.87,"c9a771")
+				continue
 			wall(g,x,s*(1.35+g.plan.depth*.5),.17,g.plan.depth,.86,"c4aa7f")
 		for i in range(int(g.plan.cols)):
 			var x=(i+.5)*rw-w*.5
@@ -247,13 +288,20 @@ func world(g):
 	for side in [-1,1]:
 		g.block(Vector3(40*side,1,0),Vector3(.5,3,80))
 		g.block(Vector3(0,1,40*side),Vector3(80,3,.5))
-	box(0,-.018,g.depth+4,84,.05,4.38,"a68a63")
+	box(0,-.018,g.depth+4,84,.05,4.38,"b18e67")
+	for i in range(460):
+		var x=rng.randf_range(-32,32)
+		var z=g.depth+4+rng.randf_range(-2.2,2.2)
+		part(world_root,Vector3(x,.007,z),Vector3(rng.randf_range(.15,.64),.018,.14),"957551" if i%2 else "b99b6f","ball")
+	for side in [-1,1]:
+		for i in range(42):
+			box((i-21)*.83,.012,g.depth+4+side*.78,.76,.006,.12,"907655")
 	box(1.5,-.02,0,4,.048,82,"b69c70")
-	for i in range(1450):
+	for i in range(3300):
 		var x=rng.randf_range(-39,39)
 		var z=rng.randf_range(-39,39)
 		if absf(x)<g.width*.5+.5 and absf(z)<g.depth+.6:continue
-		if absf(z-g.depth-4)<2.15 or absf(x-1.5)<2:
+		if absf(z-g.depth-4)<2.15 or absf(x-1.5)<2 or g.depot_at(Vector3(x,0,z))>=0:
 			part(world_root,Vector3(x,.011,z),Vector3(.13,.027,.09),"705e4c","ball")
 			continue
 		var tint=["bd9d51","787d38","c6ad5b","707c3d"][i%4]
@@ -285,8 +333,20 @@ func world(g):
 		box(a.x,1.36,a.z-3.31,2.6,2.12,.17,"3a3831" if g.gates[i] else "642721")
 		box(a.x,2.35,a.z-3.17,1.77,.14,.12,"00ff41" if g.gates[i] else "fb6321")
 	house_model(g)
+	for side in [-1,1]:
+		for i in range(27):
+			var x=side*rng.randf_range(1.87,g.width*.5)
+			var z=g.depth+rng.randf_range(.18,.93)
+			for j in range(3):
+				part(world_root,Vector3(x,.19,z+j*.09),Vector3(.16,.29+rng.randf()*.46,.18),"687d2e" if j%2 else "98973c","tip",Vector3(0,0,.44*j-.4))
+		for k in range(6):
+			var x=side*(g.width*.5+1.5+k*.37)
+			part(world_root,Vector3(x,.27,g.depth+1.38),Vector3(.71,.74,.72),"53803b" if k%2 else "818e36","ball")
+	for i in range(5):box(0,.015,g.depth+.33+i*.55,1.87,.024,.52,"968775" if i%2 else "ac9985")
 	flush()
 	for n in g.loot:
+		g.block(n[0]+Vector3.UP*.38,Vector3(1.09,.76,.87))
+		part(world_root,n[0]+Vector3.UP*.11,Vector3(1.16,.19,.95),"67462c")
 		var root=group(world_root,n[0])
 		loot_nodes.append(root)
 		var tint=["ad703d","56747a","bb805e","475737"][n[1]]
@@ -370,7 +430,8 @@ func sync(g,dt):
 func effect(g,s):
 	if g.dedicated or DisplayServer.get_name()=="headless":return
 	var n=group(g,s[1])
-	if s[2]:
+	if g.audio_pool.size()==3 and g.my().p.distance_to(s[1])<14:g.audio_pool[int(s[2])].play()
+	if s[2]==1:
 		var b=group(n,(s[0]-s[1])*.5)
 		b.look_at(s[0])
 		part(b,Vector3.ZERO,Vector3(.022,.022,s[0].distance_to(s[1])),"00ff41")

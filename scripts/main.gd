@@ -51,8 +51,15 @@ var pinned = -1
 var host_ping = 0
 var next_id = 100
 var shots = []
+var audio_pool=[]
+var audio_index=0
 var just_built = {}
 var changed = false
+var net_seq=0
+var net_buffer=PackedByteArray()
+var frame_seq=-1
+var expected_index=0
+var net_left=0
 
 func _ready():
 	var args = OS.get_cmdline_user_args()
@@ -76,6 +83,23 @@ func _ready():
 		InputMap.action_add_event(["left","right","up","down"][i],axis)
 	if not testing:
 		read_save()
+	if DisplayServer.get_name()!="headless":
+		for n in range(3):
+			var player=AudioStreamPlayer.new()
+			add_child(player)
+			var snd=AudioStreamWAV.new()
+			snd.format=AudioStreamWAV.FORMAT_16_BITS
+			snd.mix_rate=22050
+			var data=PackedByteArray()
+			data.resize(7400)
+			for i in range(3700):
+				var t=i/22050.0
+				var env=pow(1-i/3700.0,3)
+				var wavelet=sin(TAU*t*[170,75,425][n])+randf_range(-1,1)*[.5,2,.19][n]
+				data.encode_s16(i*2,int(5400*wavelet*env))
+			snd.data=data
+			player.stream=snd
+			audio_pool.append(player)
 	art.setup(self)
 	view = Camera3D.new()
 	add_child(view)
@@ -93,7 +117,7 @@ func _ready():
 	add_player(1)
 	if dedicated or "--host" in args:
 		host()
-	elif "--join" in args:
+	elif "--join" in args and args.find("--join")+1<args.size():
 		join(args[args.find("--join")+1])
 	if "--check" in args:
 		call_deferred("check")
@@ -229,11 +253,23 @@ func cost(i):
 	var part=int(progress[i])%batches()
 	if layer==5:return [0,0,0]
 	if i==0 and layer==0 and part==0:return [3,0,0]
-	var q=1 if quick else 3+int(part)%3
+	var q=1 if quick or (layer==0 and part<3) else 3+int(part)%3
 	var v=[[3,1,0],[4,0,1],[1,4,1],[1,1,4],[2,2,2]][layer].duplicate()
 	for j in range(3):v[j]*=q
 	if i%2==1:v[1]+=1
+	if layer==2:v[house%3]+=1+int(house/3)
 	return v
+
+func job(r):
+	var layer=phase(r)
+	if layer==5:return "Kész"
+	var tasks=[
+		["Felmérés","Merevítés","Zárak","Védelem"],
+		["Vakolat","Törmelék","Aljzat","Faljavítás"],
+		["Vízcsövek","Kábelezés","Elosztó",plan.repair],
+		["Szigetelés","Burkolat","Festés","Ablakok"],
+		["Nyomáspróba","Világítás","Hálózat","Átadás"]]
+	return tasks[layer][mini(3,int(4.0*(int(progress[r])%batches())/batches()))]
 
 func can_pay(c):
 	for i in range(c.size()):
@@ -261,6 +297,7 @@ func build(id):
 	var p=a.p
 	if not task(p)[1]:return
 	var r=room_at(p)
+	shots.append([p,p+Vector3.UP*.15,2])
 	var d=depot_at(p)
 	if r>=0:
 		var c=cost(r)
@@ -269,7 +306,7 @@ func build(id):
 		progress[r]+=1
 		noise=minf(100,noise+18)
 		report=ROOMS[r]+"  /  "+PHASE[before]+"  +1"
-		if before!=phase(r):changed=true
+		if before!=phase(r) or progress[r]%maxi(1,int(batches()/2))==0:changed=true
 		if percent()==100 and not wave:
 			wave=true
 			report="Végső roham! Védd meg a házat!"
@@ -430,6 +467,7 @@ func simulate(dt):
 	for n in loot:n[3]=maxf(0,n[3]-dt)
 	for id in actors:
 		var a=actors[id]
+		if id!=1 and clock-a.get("received",clock)>.4:commands[id]=Vector2.ZERO
 		move(a,commands.get(id,Vector2.ZERO),4.8,dt)
 		player_tick(a,dt)
 		if pending_action.get(id,false):build(id)
@@ -504,7 +542,9 @@ func peer_left(id):
 @rpc("any_peer","call_remote","unreliable_ordered",1)
 func steer(d:Vector2):
 	var id=multiplayer.get_remote_sender_id()
-	if server and actors.has(id) and d.is_finite():commands[id]=d.limit_length()
+	if server and actors.has(id) and d.is_finite():
+		commands[id]=d.limit_length()
+		actors[id]["received"]=clock
 
 @rpc("any_peer","call_remote","reliable",2)
 func request_build():
@@ -523,9 +563,23 @@ func snapshot():
 	return [house,progress,bag,gates,barrier,noise,wave,done,quick,report,compact_units(actors),compact_units(enemies),timers,shots]
 
 @rpc("authority","call_remote","unreliable_ordered",3)
-func receive(s):
-	if server:return
-	var refresh=house!=s[0] or progress!=s[1] or gates!=s[3] or barrier!=s[4] or quick!=s[8]
+func receive(seq:int,idx:int,total:int,raw_size:int,chunk:PackedByteArray):
+	if server or total>40 or chunk.size()>1080 or raw_size>65536 or raw_size<1:return
+	if idx==0:
+		frame_seq=seq
+		expected_index=0
+		net_buffer=PackedByteArray()
+	if seq!=frame_seq or idx!=expected_index:return
+	net_buffer.append_array(chunk)
+	expected_index+=1
+	if expected_index<total:return
+	var s=bytes_to_var(net_buffer.decompress(raw_size))
+	if not s is Array or s.size()!=14:return
+	var refresh=house!=s[0] or gates!=s[3] or barrier!=s[4] or quick!=s[8]
+	if not refresh:
+		for i in range(progress.size()):
+			var size=maxi(1,int(batches()/2))
+			if int(progress[i]/size)!=int(s[1][i]/size) or phase(i)!=int(s[1][i]/batches()):refresh=true
 	house=s[0]
 	progress=s[1]
 	bag=s[2]
@@ -608,7 +662,13 @@ func _physics_process(dt):
 			if pressed:pending_action[1]=true
 		simulate(dt)
 		if tick%4==0:
-			if online and multiplayer.get_peers().size():receive.rpc(snapshot())
+			if online and multiplayer.get_peers().size():
+				var raw=var_to_bytes(snapshot())
+				var packed=raw.compress()
+				var count=ceili(packed.size()/1080.0)
+				net_seq+=1
+				for i in range(count):
+					receive.rpc(net_seq,i,count,raw.size(),packed.slice(i*1080,(i+1)*1080))
 			for shot in shots:art.effect(self,shot)
 			shots=[]
 	elif local_id!=0 and multiplayer.multiplayer_peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED:
@@ -662,9 +722,28 @@ func check():
 	a.p=spawn
 	player_tick(a,.42)
 	ok=ok and bag[0]>77 and count_follow()>0
+	# Verify all ten handovers in quick mode through the same authoritative actions.
+	enemies_clear()
+	for h in range(10):
+		bag=[10000,10000,10000,500]
+		for i in range(rooms.size()):
+			a.p=rooms[i]
+			for j in range(5-phase(i)):
+				a.last=-1000
+				build(1)
+		ok=ok and percent()==100 and wave and not enemies.is_empty()
+		enemies_clear()
+		a.last=-1000
+		a.p=spawn
+		build(1)
+	ok=ok and done
 	if ok:print("CONTRACT PASS")
 	else:print("FAILED ",a.p," ",progress," ",bag," ",count_follow())
 	get_tree().quit(0 if ok else 1)
+
+func enemies_clear():
+	for z in enemies.values():z.body.queue_free()
+	enemies.clear()
 
 func photos():
 	set_physics_process(false)

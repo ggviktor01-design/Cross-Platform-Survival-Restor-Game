@@ -49,6 +49,9 @@ func toggle():
 	confirm=false
 	if game.paused:game.save_game()
 
+func _notification(what):
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and game:toggle()
+
 func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE or e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_START:
 		toggle()
@@ -113,16 +116,19 @@ func _draw():
 		var b=q+Vector2(d.x,d.z).limit_length(36)
 		draw_circle(b,6,GREEN if g.gates[i] else ORANGE)
 		label(b.x+7,b.y+5,str(i+1),PALE,13)
+	var home=Vector2(1045,103)+Vector2(-p.x,-p.z).limit_length(36)
+	draw_rect(Rect2(home-Vector2(4,4),Vector2(8,8)),GREEN,false,2)
 	draw_circle(Vector2(1045,103),3,Color.WHITE)
 	label(1110,81,"ZAJ  "+str(int(g.noise)),PALE,16)
 	draw_rect(Rect2(1111,92,120,7),Color("38523a"))
 	draw_rect(Rect2(1111,92,g.noise*1.2,7),ORANGE)
 	label(1110,130,"ÜLDÖZŐ  "+str(g.count_follow()),ORANGE,16)
 	var task=g.task(p)
-	var guide="A főbejárat északra van • lépj be a szobákba"
+	var guide="Lépj be egy szobába a felújításhoz"
+	if p.z>g.depth:guide="A főbejárat északra van • lépj be a szobákba"
 	if room>=0:
 		var v=g.cost(room)
-		guide="Kész" if g.phase(room)==5 else "%s  %d/%d  •  Fa %d  Gép. %d  Burk. %d"%[task[0],int(g.progress[room])%g.batches()+1,g.batches(),v[0],v[1],v[2]]
+		guide="Kész" if g.phase(room)==5 else "%s  %d/%d  •  Fa %d  Gép. %d  Burk. %d"%[g.job(room),int(g.progress[room])%g.batches()+1,g.batches(),v[0],v[1],v[2]]
 	elif p.distance_to(g.entry)<1.65:guide="Bejárat   /   Barikád • 3 fa"
 	elif g.depot_at(p)>=0:guide="Zárd le a kaput, mielőtt elindulsz!"
 	elif g.percent()==100:guide="Térj vissza a ház elé az átadáshoz"
@@ -149,6 +155,6 @@ func _draw():
 		if not g.online:
 			button(Rect2(449,242,380,53),"Közös játék indítása",false)
 			button(Rect2(449,373,380,53),"Csatlakozás",false)
-			button(Rect2(449,450,380,53),"Mentés törlése? Még egy nyomás" if confirm else ("Új kampány" if g.quick else "Új gyors próba"),false)
+			button(Rect2(449,450,380,53),"Mentés felülírása?" if confirm else ("Új kampány" if g.quick else "Új gyors próba"),false)
 		else:label(442,303,"Hálózati játék • UDP 24567",PALE,19)
 		button(Rect2(449,530,380,53),"Mentés és kilépés",false)

@@ -76,7 +76,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: binaries
-          path: ${{ runner.temp }}/out/DeadContract.*
+          path: |
+            ${{ runner.temp }}/out/DeadContract.apk
+            ${{ runner.temp }}/out/DeadContract.AMD64
+            ${{ runner.temp }}/out/DeadContract.ARM64
   validate-arm:
     needs: export
     runs-on: ubuntu-24.04-arm
