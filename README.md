@@ -1,12 +1,12 @@
 # Cross-Platform-Survival-Restor-Game
 
-## Dead Contract • 0.0.3 • Hűséges társ
+## Dead Contract • 0.0.4 • Egy csapatban
 
-Magyar nyelvű, késő nyári 3D-s házfelújítós túlélőjáték. Egyedül vagy legfeljebb öten játszható közös készlettel. Ez egy tesztelhető előzetes. A Fenyőrév korábbi forrása a hatarfeny-3d ágon maradt. Az új kampány külön mentést használ.
+Magyar nyelvű, késő nyári 3D-s házfelújítós túlélőjáték. Egyedül vagy legfeljebb öten játszható személyes készletekkel. Ez egy tesztelhető előzetes. A Fenyőrév korábbi forrása a hatarfeny-3d ágon maradt. Az új kampány külön mentést használ.
 
 ### Indítás
 
-A [0.0.3 kiadásban](https://github.com/ggviktor01-design/Cross-Platform-Survival-Restor-Game/releases/tag/v0.0.3) az AMD64 a 64 bites Intel és AMD számítógépekhez való, az ARM64 a 64 bites ARM Linuxhoz. Mindkét Linux-csomag önálló AppImage. A letöltés helyén a megfelelő parancsot futtasd.
+A [0.0.4 kiadásban](https://github.com/ggviktor01-design/Cross-Platform-Survival-Restor-Game/releases/tag/v0.0.4) az AMD64 a 64 bites Intel és AMD számítógépekhez való, az ARM64 a 64 bites ARM Linuxhoz. Mindkét Linux-csomag önálló AppImage. A letöltés helyén a megfelelő parancsot futtasd.
 
 ```bash
 chmod +x DeadContract-AMD64.AppImage
@@ -40,11 +40,11 @@ A DeadContract.apk az Android arm64-v8a változat. Az előzeteshez ideiglenes al
 | Kutya etetése a közelében | F | Etetés / Gyógyítás | B |
 | Készlet | I | Készlet gomb | Y |
 | Menü | Esc | II | Start |
-| Gazda indítása | menüből | menüből | X a menüben |
+| Hátizsák bővítése | U | +250 hely | A |
 
 ### Éjszakai zsákmány és társ
 
-A zombik legyőzésekor a zsákmány automatikusan a csapat közös készletébe kerül. Az esélyek 70% 2–5 rothadt húsra, 20% egy medkitre és 10% 12 lőszerre. A medkit 40 életpontot gyógyít a használóján, legfeljebb 100-ig. Teljes életerőnél megmarad.
+A zombik legyőzésekor a zsákmány automatikusan a győztes játékos készletébe kerül. Az esélyek 70% 2–5 rothadt húsra, 20% egy medkitre és 10% 12 lőszerre. A medkit 40 életpontot gyógyít a használóján, legfeljebb 100-ig. Teljes életerőnél megmarad.
 
 A második háztól az udvaron, az indulási pont mellett vár a kutya. Már az első háznál elkezdhetsz húst gyűjteni. Lépj a kutya mellé és etesd meg. Az 50 húst több részletben is átadhatod. Ezután a kutya követi a csapat egyik tagját, együtt utazik veletek és megharapja a közeli zombikat. A társ közös, az etetés és az életerő mentődik.
 
@@ -59,30 +59,55 @@ A főbejárattól jobbra álló türkiz autót kék négyzet mutatja a radaron. 
 | Roncstelep | Műanyag, hulladékfa, vas, motor, gumi, ragasztó, lőszer |
 | Fatelep | Fa, hulladékfa, ragasztó |
 | Építőanyag-telep | Gépészet, burkolat, műanyag, vas, ragasztó, lőszer |
+| Barkácsáruház | Festék, ragasztó, vas, fa és műanyag |
 
 Minden új kiutazáskor 12 gyűjtőpont vár. A mentés betöltése nem számít új útnak. A radaron a világos pontok a még megmaradt készleteket jelölik.
 
 ### A négy udvari műhely
 
-A térképen számozott műhelyekben a munka azonnal elkészül. A közös készletet a receptek mellett találod.
+A térképen számozott műhelyekben a munka azonnal elkészül. A saját készletedet a receptek mellett találod.
 
 1. **Gépműhely** – A csákány öt szintje egyenként az alaphozam 40%-ával növeli a kitermelt anyagot, felfelé kerekítve. A maximális hozam háromszoros. Ez a bónusz a lőszerre és a zombik zsákmányára nem vonatkozik. A szalagfűrész ára 1 motor, 4 vas és 2 gumi. A körfűrészhez 1 motor, 5 vas és 2 műanyag kell.
 2. **Asztalosműhely** – Bármelyik fűrésszel 3 hulladékfából és 1 ragasztóból 2 pozdorjalapot készíthetsz. A fűrész megmarad. Két lap 6 épületfára váltható.
 3. **Fegyverműhely** – Öt szintig növelhető a lőfegyver és a közelharc sebzése és hatótávja. Lőszert is itt készíthetsz.
 4. **Szerelőműhely** – A begyűjtött alapanyagokból gépészeti elemek, burkolat és ragasztó készülhetnek.
 
-### Közös játék
+### Hátizsák és felújítás
 
-A gazda a menüben a Közös játék indítása gombot választja. A többiek azonos verzióval a gazda helyi IP-címét adják meg a Csatlakozás fölött. A játék közvetlen ENet-kapcsolatot használ a 24567-es UDP porton. A gazda is beleszámít az öt főbe. A hálózati menü nem állítja meg a többieket. Megbízható helyi hálózatra készült, nincs nyilvános szerverlista, bejelentkezés vagy relészolgáltatás.
+Az **I** billentyű, a **Készlet** érintőgomb vagy a kontroller **Y** gombja nyitja a hátizsákot. Ugyanott látható a 14 tárgyfajta, a saját életerőd, a csákányod, a lőfegyvered és a közelharci fejlesztésed. Fajtánként 1000 darabot vihetsz. Minden bővítés 8 műanyagba és 4 gumiba kerül. Érintsd meg a +250 gombot, vagy nyomd meg az U vagy az A gombot. Négy bővítéssel típusonként 2000 darab fér el. Ha már csak egy darab fér be, egy nagyobb kupacból is csak egy kerül hozzád. A megtelt típusból a karakter nem kezd új kupacot bontani.
 
-A Linux-fájl külön szerverként is indítható. Ekkor öt kliens fér el.
+A beltér a munka 90%-a. A ház mind a négy oldalán kívülről, a fal közelében végezd el a javítást, majd a festést. A festéket a barkácsáruház felborult polcai mögött találod. A roncstelep sárga körébe belépve 0,02% (1 az 5000-hez) eséllyel ereszkedik le segélycsomag. A csapat csak akkor próbálkozhat újra, ha mindenki kilépett a jelölés környékéről. A földet ért csomaghoz legyen hely 4 medkitnek, 60 lőszernek és 12 vasnak.
+
+Androidon alapból a Takarékos grafika indul. A főmenüben és szünet közben válthatsz. A takarékos mód csökkenti a növényzet sűrűségét és a részecskék számát, elhagyja a dinamikus napárnyékot, az MSAA-t és a statikus elemek háromirányú textúrázását. A pálya ütközései és a begyűjthető mennyiségek azonosak.
+
+### Közös játék otthoni hálózaton
+
+1. Mindenki indítsa el a 0.0.4-et ugyanazon a helyi hálózaton. A Profil menüben válassz 3–18 karakteres nevet. Az azonosító helyben készül, a név módosításával megmarad. Egy felhasználói adatmappához egy játékosprofil tartozik.
+2. Mindketten nyissátok meg a **Barátok és közös játék** menüt. Jelöld a társadat a nevére koppintva. Ő a te nevednél fogadja el a kérelmet. A név alatti azonosító segít megkülönböztetni a névrokonokat.
+3. A gazda válassza a **Baráti játék indítása** gombot. A vendég a **Csatlakozás** felirat megjelenésekor koppintson a gazda nevére. Kontrolleren az iránygombok és az A, billentyűzeten a nyilak és az Enter használhatók.
+4. A gazdával együtt öten lehettek. Az utazás, a gépek, a kutya és a ház közös. A személyes felszerelés minden világban külön fejlődik. A gazda menti a vendégek készletét a helyi profilazonosítójukhoz. A saját kampányod a kilépéskor visszatöltődik.
+
+Az eszközöknek el kell érniük egymást a helyi hálózaton. A játék a 24567-es UDP portot használja, a névkeresés a 24568-as porton indul. A vendég-Wi-Fi eszközizolációja vagy a helyi tűzfal megakadályozhatja a keresést. A gépek órája legfeljebb két perccel térjen el. A rendszer megbízható otthoni hálózatra készült, a játékforgalom nincs titkosítva. Nincs internetes fiók vagy felhőmentés.
+
+### Saját Linux-szerver
+
+Mindkét AppImage tartalmazza a képernyő nélkül indítható szervert. Öt játékost fogad, üresen a játékidő megáll. ARM64 gépen a fájlnévben cseréld az AMD64 részt ARM64-re.
 
 ```bash
-./DeadContract-AMD64.AppImage --headless -- --server
-./DeadContract-ARM64.AppImage -- --join 192.168.1.25
+./DeadContract-AMD64.AppImage --headless -- --server --name Otthon
 ```
 
-A mentés a gazdánál a Godot felhasználói mappájában, a save_campaign.json fájlban van. Linuxon alapértelmezés szerint a ~/.local/share/godot/app_userdata/Dead Contract/ mappában találod. Betöltéskor a csapat a mentett helyszínen, az autó mellett indul. A korábbi mentésből a felújítás, a készlet és a még üres kezdőládák átkerülnek. Az új munkamennyiséghez a játék szobánként arányosan, felfelé kerekítve igazítja az eddigi eredményt. A korábbi változattal való közös játékhoz minden résztvevő frissítsen. A kliensek saját kampányát a közös játék nem írja felül.
+A játékos jelölje be az **Otthon** nevet. A szerver termináljában megjelenik a név és egy 12 jegyű azonosító. A saját szervergépeden egy második terminálban, ugyanazzal a Linux-felhasználóval futtasd a következő parancsot. A példában szereplő azonosító helyére a kérelemben látott értéket írd.
+
+```bash
+./DeadContract-AMD64.AppImage --headless -- --approve 012345abcdef
+```
+
+A jóváhagyás után a játékos az Otthon névre kattintva beléphet. A szerver külön profilt és külön világot használ.
+
+### Mentés
+
+A Linux-adatmappa alapértelmezés szerint `~/.local/share/godot/app_userdata/Dead Contract/`. A saját kampány a `save_campaign_004.json`, a külön szerveré a `dedicated_004.json`. Első induláskor a játék átveszi a korábbi `save_campaign.json` tartalmát, az eredeti fájlt megtartja. A régi közös készlet a gazdához kerül. A teljes adatmappáról készíts privát biztonsági másolatot. A profilhoz tartozó .key fájlokat tartsd titokban, ezek nélkül új azonosító készül.
 
 ### Fejlesztés
 
@@ -91,8 +116,13 @@ A projekt Godot 4.5.1 Compatibility módra készült. A scripts/main.gd kezeli a
 ```bash
 godot --headless --import
 godot --headless -- --check
+bash tests/lan.sh
+mkdir -p /tmp/photos
+godot --audio-driver Dummy -- --photos
 bash scripts/build_all.sh
 ```
+
+A --photos kapcsoló az első házból menti ki a főmenü hátterét a title.jpg fájlba. A kiadás ezt automatikusan elvégzi. A hálózati próba két külön adatmappában indítja a gazdát és a vendéget, majd újraindítja a vendéget.
 
 A Linux-csomagoláshoz a `squashfs-tools`, a `file` és a `curl` szükséges. A `scripts/appimage.sh` az AppImage type2-runtime ellenőrzött változatát használja. A GitHub Actions a 0.0.2-es AppImage fájlokból veszi át a rögzített futtatókörnyezeteket, és ellenőrzi a SHA-256 értéküket. Helyben a `DC_RUNTIME_DIR` változóval adható meg a két runtime fájl mappája, egyébként a szkript az AppImage tárolóból tölt le és csak az egyező változatot fogadja el.
 

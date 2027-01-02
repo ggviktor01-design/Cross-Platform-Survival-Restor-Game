@@ -2,7 +2,7 @@ extends Node3D
 const Art = preload("res://scripts/art.gd")
 const Interface = preload("res://scripts/interface.gd")
 const PORT = 24567
-var SAVE = "user://save_campaign.json"
+var SAVE = "user://save_campaign_004.json"
 const PHASE = ["Biztosítás", "Bontás", "Gépészet", "Burkolás", "Átadás"]
 const ROOMS = ["Műhely","Konyha","Fürdő","Nappali","Háló","Előtér","Kamra","Iroda"]
 var houses = []
@@ -12,7 +12,7 @@ var rooms = []
 var depots = []
 var loot = []
 var barrier = false
-var bag = [0,0,0,48,0,0,0,0,0,0,0,0,0]
+var bag = [0,0,0,48,0,0,0,0,0,0,0,0,0,0]
 var progress = []
 
 var noise = 0.0
@@ -49,25 +49,25 @@ var pending_action = {}
 var host_ping = 0
 var next_id = 100
 var shots = []
-var audio_pool=[]
+
 var changed = false
 var net_seq=0
 var net_buffer=PackedByteArray()
 var frame_seq=-1
 var expected_index=0
 
-const SITES=["Főház","Roncstelep","Fatelep","Építőanyag-telep"]
+const SITES=["Főház","Roncstelep","Fatelep","Építőanyag-telep","Barkácsáruház"]
 const SHOPS=["Gépműhely","Asztalosműhely","Fegyverműhely","Szerelőműhely"]
-const MATERIALS=["Fa","Gépészet","Burkolat","Lőszer","Műanyag","Hulladékfa","Ragasztó","Motor","Vas","Gumi","Pozdorjalap","Rothadt hús","Medkit"]
-const SUPPLY=[[],[4,5,7,8,9,6,3,8,5,4,9,7],[0,5,0,6,0,5,0,6,5,0,6,0],[1,2,1,2,6,1,2,4,8,3,2,1]]
-const YIELD=[5,6,6,18,4,6,3,1,4,3,1]
+const MATERIALS=["Fa","Gépészet","Burkolat","Lőszer","Műanyag","Hulladékfa","Ragasztó","Motor","Vas","Gumi","Pozdorjalap","Rothadt hús","Medkit","Festék"]
+const SUPPLY=[[],[4,5,7,8,9,6,3,8,5,4,9,7],[0,5,0,6,0,5,0,6,5,0,6,0],[1,2,1,2,6,1,2,4,8,3,2,1],[13,13,13,13,8,13,13,4,0,13,13,6]]
+const YIELD=[5,6,6,18,4,6,3,1,4,3,1,1,1,2]
 const DAY=900*60
 const CYCLE=1200*60
 var sun_tick=0
 var day_num=1
 var zone=0
-var visits=[0,0,0,0]
-var stock=[[],[],[],[]]
+var visits=[0,0,0,0,0]
+var stock=[[],[],[],[],[]]
 var machines=[false,false]
 var gun=0
 var melee=0
@@ -81,7 +81,161 @@ const MEAT=11
 const KIT=12
 const TRUST=50
 const HEALTH=270
-var pick=0
+const BASE=1000
+var backpack=0
+var save_due=false
+var save_wait=0.0
+var grid_dirty=false
+
+func empty_pack():
+	return [0,0,0,48,0,0,0,0,0,0,0,0,0,0]
+
+func pocket(a):
+	return a.items if a.has("items") else bag
+
+func level(a,key):
+	if a.has("items"):return a[key]
+	return gun if key=="gun" else (melee if key=="melee" else backpack)
+
+func capacity(a=null):
+	return BASE+250*(backpack if a==null else level(a,"pack"))
+
+func fit(a,kind,count):
+	return maxi(0,mini(count,capacity(a)-pocket(a)[kind]))
+
+func award(a,kind,count):
+	var accepted=fit(a,kind,count)
+	pocket(a)[kind]+=accepted
+	return accepted
+
+func pack_up(a):
+	var materials=pocket(a)
+	if level(a,"pack")>=4 or materials[4]<8 or materials[9]<4:return false
+	materials[4]-=8
+	materials[9]-=4
+	if a.has("items"):a.pack+=1
+	else:backpack+=1
+	save_game()
+	return true
+
+func mark_save():
+	if not save_due:save_wait=.55
+	save_due=true
+
+const PAINT=13
+const SIDES=["Utcai fal","Bal fal","Hátsó fal","Jobb fal"]
+const DROP=Vector3(0,0,-3.4)
+const DROP_ODDS=5000
+var walls=[0,0,0,0]
+var air_ticks=-1
+var entered=false
+var profiles={}
+var sound
+var saved_pick=0
+
+@rpc("any_peer","call_remote","reliable",2)
+func identify(signature:String):
+	var id=multiplayer.get_remote_sender_id()
+	if not server or not nonces.has(id):return
+	var entry=nonces[id]
+	nonces.erase(id)
+	var code=entry[2]
+	var allowed=lan.friends.has(code) and lan.peers.has(code)
+	for a in actors.values():
+		if a.get("profile","")==code:allowed=false
+	if not allowed or not lan.authentic(lan.peers[code].pub,"guest|"+entry[0]+"|"+lan.identity,signature):
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+		return
+	add_player(id)
+	print("JOINED ",lan.friends[code])
+	var v=profiles.get(code,[100,0])
+	actors[id].profile=code
+	actors[id].hp=int(v[0])
+	actors[id].pick=int(v[1])
+	if v.size()>=6:
+		actors[id].items=v[2].map(func(i):return int(i))
+		actors[id].gun=int(v[3])
+		actors[id].melee=int(v[4])
+		actors[id].pack=int(v[5])
+
+func record(a):
+	if a.has("profile"):profiles[a.profile]=[a.hp,a.pick,a.items.duplicate(),a.gun,a.melee,a.pack]
+
+func wall_at(p):
+	if zone!=0:return -1
+	if p.z>=depth and p.z<depth+2.35 and absf(p.x)>1.65 and absf(p.x)<width*.5+.2:return 0
+	if p.z<=-depth and p.z> -depth-2.35 and absf(p.x)<width*.5+.2:return 2
+	if absf(p.z)<depth and absf(p.x)>=width*.5 and absf(p.x)<width*.5+2.1:return 1 if p.x<0 else 3
+	return -1
+
+func facade_cost(i):
+	var mult=1 if quick else 1+int(house/3)
+	if walls[i]==0:return {0:2*mult,2:mult}
+	if walls[i]==1:return {PAINT:mult}
+	return {}
+
+func facade_task(i,user=null):
+	var materials=bag if user==null else pocket(user)
+	var ready=walls[i]<2
+	var price=facade_cost(i)
+	for k in price:
+		if materials[k]<price[k]:ready=false
+	return [["Faljavítás","Festés","Kész"][walls[i]],ready]
+
+func finish_check():
+	if percent()==100 and not wave:
+		wave=true
+		if night():
+			report="Végső roham! Védd meg a házat!"
+			raid(5+house)
+		else:report="A ház elkészült • átadható"
+
+func drop_test(ticket):
+	if zone!=1 or entered or air_ticks>=0:return
+	entered=true
+	if ticket==0:
+		air_ticks=300
+		report="Segélycsomag érkezik!"
+		shots.append([DROP,DROP,7])
+	else:report="Jelzés elküldve • nincs válasz"
+	save_game()
+
+func drop_tick():
+	if zone!=1:return
+	var dist=INF
+	var nearest=null
+	for a in actors.values():
+		if a.p.distance_to(DROP)<dist:
+			nearest=a
+			dist=a.p.distance_to(DROP)
+	if air_ticks>0:
+		air_ticks-=1
+		if air_ticks==0:
+			report="A csomag földet ért!"
+			shots.append([DROP,DROP,8])
+			save_game()
+	elif air_ticks==0:
+		if dist<1.6:
+			if fit(nearest,KIT,4)<4 or fit(nearest,3,60)<60 or fit(nearest,8,12)<12:
+				report="A csomaghoz több hely kell"
+				return
+			award(nearest,KIT,4)
+			award(nearest,3,60)
+			award(nearest,8,12)
+			air_ticks=-1
+			entered=true
+			report="+4 medkit  +60 lőszer  +12 vas"
+			shots.append([DROP,DROP,5])
+			save_game()
+	elif dist>2.65:entered=false
+	elif dist<1.45 and not entered:drop_test(rng_loot.randi_range(0,DROP_ODDS-1))
+
+func warehouse_loot():
+	var spots=[[-7,1],[-4.5,1],[4.5,1],[7,1],[-7,-4],[-4,-4],[4,-4],[7,-4],[-6,-8],[-2,-8],[2,-8],[6,-8]]
+	for i in range(spots.size()):
+		loot.append([Vector3(spots[i][0],0,spots[i][1]),SUPPLY[4][i],0,0])
+
+
 var fed=0
 # Health stores the number of meat portions above the 1% safety floor.
 var vitality=HEALTH
@@ -109,22 +263,23 @@ func care_for(id,which):
 	if loading or not actors.has(id):return false
 	var a=actors[id]
 	if which==0:
-		if bag[KIT]<1 or a.hp>=100:return false
-		bag[KIT]-=1
+		if pocket(a)[KIT]<1 or a.hp>=100:return false
+		pocket(a)[KIT]-=1
 		var amount=mini(40,100-a.hp)
 		a.hp+=amount
+		shots.append([a.p,a.p,6])
 		report="Medkit  +%d HP"%amount
 	elif which==1:
-		if house<1 or bag[MEAT]<1 or not close_to_dog(a.p):return false
+		if house<1 or pocket(a)[MEAT]<1 or not close_to_dog(a.p):return false
 		if fed<TRUST:
-			var n=mini(TRUST-fed,bag[MEAT])
-			bag[MEAT]-=n
+			var n=mini(TRUST-fed,pocket(a)[MEAT])
+			pocket(a)[MEAT]-=n
 			fed+=n
 			report="A kutya csatlakozott!" if fed==TRUST else "Etetés  %d/50"%fed
 		else:
-			var n=mini(HEALTH-vitality,bag[MEAT])
+			var n=mini(HEALTH-vitality,pocket(a)[MEAT])
 			if n==0:return false
-			bag[MEAT]-=n
+			pocket(a)[MEAT]-=n
 			vitality+=n
 			report="Kutya  %d%%  •  −%d hús"%[dog_percent(),n]
 	else:return false
@@ -136,14 +291,17 @@ func roll_drop(roll):
 	if roll<90:return [KIT,1]
 	return [3,12]
 
-func hit_zombie(id,damage):
+func hit_zombie(id,damage,owner):
 	var z=enemies[id]
 	z.hp-=damage
 	if z.hp>0:return
 	var prize=roll_drop(rng_loot.randi_range(0,99))
-	bag[prize[0]]+=prize[1]
-	report="+%d %s"%[prize[1],MATERIALS[prize[0]]]
-	shots.append([z.p,z.p+Vector3.UP*1.35,2,report])
+	var gained=award(owner,prize[0],prize[1])
+	var msg="+%d %s"%[gained,MATERIALS[prize[0]]] if gained else "Megtelt a zseb"
+	owner.notice=msg
+	owner.until=clock+1.6
+	shots.append([z.p,z.p+Vector3.UP*1.35,2,msg])
+	mark_save()
 	z.body.queue_free()
 	enemies.erase(id)
 
@@ -173,7 +331,8 @@ func dog_tick(dt):
 			if dog.cool<=0:
 				dog.attack=.32
 				dog.cool=.76
-				hit_zombie(prey,2)
+				shots.append([dog.p,dog.p,11])
+				hit_zombie(prey,2,friend)
 		return
 	if dog.next<=0:
 		dog.next=.22
@@ -186,7 +345,8 @@ func dog_packet():
 	if dog.is_empty():return {}
 	return {"p":dog.p,"rot":dog.rot,"walk":dog.walk,"attack":dog.attack}
 
-func harvest_amount(kind,near):
+func harvest_amount(kind,near,a=null):
+	var pick=(my() if a==null else a).get("pick",0)
 	var amount=YIELD[kind] if zone>0 else ((18 if kind==3 else 3) if near<4 else 1)
 	return amount if kind==3 else amount+ceili(amount*pick*.4)
 
@@ -239,6 +399,10 @@ func make_site():
 			var off=[Vector3(-3,0,-1),Vector3(-4.6,0,1),Vector3(-2,0,2.4),Vector3(6,0,2.5)][i]
 			loot.append([spawn+off,i,0,0])
 		scatter()
+	elif zone==4:
+		spawn=Vector3(0,0,8)
+		car=spawn+Vector3(3.9,0,0)
+		warehouse_loot()
 	else:
 		spawn=Vector3(0,0,8)
 		car=spawn+Vector3(3.9,0,0)
@@ -270,7 +434,7 @@ func workshop(p):
 	return -1
 
 func destinations():
-	return [1,2,3] if zone==0 else [0]
+	return [1,2,3,4] if zone==0 else [0]
 
 func travel(id,to):
 	if loading or not actors.has(id) or not at_car(actors[id].p) or to not in destinations():return false
@@ -282,6 +446,8 @@ func travel(id,to):
 func arrive():
 	remember()
 	zone=route
+	air_ticks=-1
+	entered=false
 	route=-1
 	transit+=1
 	if zone>0:
@@ -306,7 +472,11 @@ func arrive():
 func site_name():
 	return plan.name if zone==0 else "%s  /  %02d"%[SITES[zone],visits[zone]]
 
-func recipes(shop):
+func recipes(shop,id=0):
+	var user=actors.get(id if id!=0 else local_id,{})
+	var pick=user.get("pick",0)
+	var gun=level(user,"gun")
+	var melee=level(user,"melee")
 	match shop:
 		0:return [["Szalagfűrész",{7:1,8:4,9:2},not machines[0]],["Körfűrész",{7:1,8:5,4:2},not machines[1]],["Csákány  •  %d/5"%pick,{8:3+pick*2,0:2+pick,9:1+pick},pick<5]]
 		1:return [["2 × pozdorjalap",{5:3,6:1},machines.has(true)],["6 × épületfa",{10:2},true]]
@@ -314,32 +484,44 @@ func recipes(shop):
 		3:return [["5 × gépészet",{4:2,8:2},true],["6 × burkolat",{10:1,4:1},true],["3 × ragasztó",{4:3},true]]
 	return []
 
-func affordable(row):
+func affordable(row,user=null):
+	var materials=bag if user==null else pocket(user)
 	if not row[2]:return false
 	for k in row[1]:
-		if bag[k]<row[1][k]:return false
+		if materials[k]<row[1][k]:return false
 	return true
 
 func craft(id,shop,index):
 	if loading or not actors.has(id) or workshop(actors[id].p)!=shop:return false
-	var rows=recipes(shop)
-	if index<0 or index>=rows.size() or not affordable(rows[index]):return false
+	var rows=recipes(shop,id)
+	if index<0 or index>=rows.size() or not affordable(rows[index],actors[id]):return false
 	var row=rows[index]
-	for k in row[1]:bag[k]-=row[1][k]
+	var a=actors[id]
+	var materials=pocket(a)
+	var output={10:[10,2],11:[0,6],22:[3,24],30:[1,5],31:[2,6],32:[6,3]}.get(10*shop+index,[])
+	if not output.is_empty() and fit(a,output[0],output[1])<output[1]:
+		a.notice="Nincs elég szabad hely"
+		a.until=clock+2
+		return false
+	for k in row[1]:materials[k]-=row[1][k]
 	match shop:
 		0:
-			if index==2:pick+=1
+			if index==2:actors[id].pick+=1
 			else:
 				machines[index]=true
 				changed=true
 		1:
-			if index==0:bag[10]+=2
-			else:bag[0]+=6
+			if index==0:materials[10]+=2
+			else:materials[0]+=6
 		2:
-			if index==0:gun+=1
-			elif index==1:melee+=1
-			else:bag[3]+=24
-		3:bag[[1,2,6][index]]+=[5,6,3][index]
+			if index==0:
+				if a.has("items"):a.gun+=1
+				else:gun+=1
+			elif index==1:
+				if a.has("items"):a.melee+=1
+				else:melee+=1
+			else:materials[3]+=24
+		3:materials[[1,2,6][index]]+=[5,6,3][index]
 	shots.append([actors[id].p,actors[id].p+Vector3.UP,2])
 	report="Elkészült • "+row[0].split("  •")[0]
 	noise=minf(100,noise+12)
@@ -351,7 +533,8 @@ func choose(shop:int,index:int,stamp:int):
 	if not server or stamp!=transit:return
 	var id=multiplayer.get_remote_sender_id()
 	if id==0:id=1
-	if shop==-3:care_for(id,index)
+	if shop==-4 and actors.has(id):pack_up(actors[id])
+	elif shop==-3:care_for(id,index)
 	elif shop==-1:travel(id,index)
 	elif shop>=0:craft(id,shop,index)
 
@@ -382,6 +565,23 @@ func _ready():
 	var args = OS.get_cmdline_user_args()
 	testing = "--check" in args or "--photos" in args or "--net-test" in args
 	dedicated = "--server" in args
+	if "--approve" in args:
+		var index=args.find("--approve")+1
+		if index<args.size() and args[index].length()==12 and args[index].is_valid_hex_number(false):
+			var file=FileAccess.open("user://approve_"+args[index].to_lower(),FileAccess.WRITE)
+			if file:file.close()
+			print("Kérelem engedélyezése • ",args[index])
+		get_tree().quit()
+		return
+	if dedicated:SAVE="user://dedicated_004.json"
+	lan.setup(dedicated)
+	var cfg=ConfigFile.new()
+	cfg.load("user://display.cfg")
+	low=cfg.get_value("video","compact",OS.has_feature("android")) or "--compact" in args
+	if not testing and not dedicated:performance(low)
+	if "--name" in args and args.find("--name")+1<args.size():lan.register_name(args[args.find("--name")+1])
+	if dedicated and lan.nickname=="":lan.register_name("DeadContract")
+	front=not testing and not dedicated and not "--host" in args
 	for i in range(1,11):
 		houses.append(JSON.parse_string(FileAccess.get_file_as_string("res://data/houses/house_%02d.json"%i)))
 	for i in range(5):
@@ -400,23 +600,8 @@ func _ready():
 		InputMap.action_add_event(["left","right","up","down"][i],axis)
 	if not testing:
 		read_save()
-	if DisplayServer.get_name()!="headless":
-		for n in range(3):
-			var player=AudioStreamPlayer.new()
-			add_child(player)
-			var snd=AudioStreamWAV.new()
-			snd.format=AudioStreamWAV.FORMAT_16_BITS
-			snd.mix_rate=22050
-			var data=PackedByteArray()
-			data.resize(7400)
-			for i in range(3700):
-				var t=i/22050.0
-				var env=pow(1-i/3700.0,3)
-				var wavelet=sin(TAU*t*[170,75,425][n])+randf_range(-1,1)*[.5,2,.19][n]
-				data.encode_s16(i*2,int(5400*wavelet*env))
-			snd.data=data
-			player.stream=snd
-			audio_pool.append(player)
+	sound=preload("res://scripts/foley.gd").new()
+	if DisplayServer.get_name()!="headless":sound.setup(self)
 	art.setup(self)
 	view = Camera3D.new()
 	add_child(view)
@@ -433,10 +618,10 @@ func _ready():
 	rebuild()
 	add_player(1)
 	actors[1].hp=saved_hp
+	actors[1].pick=saved_pick
 	if dedicated or "--host" in args:
 		host()
-	elif "--join" in args and args.find("--join")+1<args.size():
-		join(args[args.find("--join")+1])
+	elif front:ui.show_page(0)
 	if "--check" in args:
 		call_deferred("check")
 	if "--photos" in args:
@@ -486,6 +671,7 @@ func block(p:Vector3, size:Vector3, temporary=false):
 	return body
 
 func create_grid():
+	grid_dirty=false
 	grid.region = Rect2i(-84,-84,169,169)
 	grid.cell_size = Vector2(.5,.5)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -518,7 +704,12 @@ func unit(p:Vector3):
 
 func add_player(id):
 	if actors.has(id):return
-	actors[id]={"p":spawn+Vector3(.34*actors.size(),.03,0),"rot":0.0,"hp":100,"walk":0.0,"harvest":0.0,"shot":0.0,"body":unit(spawn),"last":0,"attack":0.0}
+	actors[id]={"p":spawn+Vector3(.34*actors.size(),.03,0),"rot":0.0,"hp":100,"pick":0,"walk":0.0,"harvest":0.0,"shot":0.0,"body":unit(spawn),"last":0,"attack":0.0}
+	if id!=1:
+		actors[id].items=empty_pack()
+		actors[id].gun=0
+		actors[id].melee=0
+		actors[id].pack=0
 	actors[id].body.position=actors[id].p
 	commands[id]=Vector2.ZERO
 
@@ -530,13 +721,14 @@ func enemy(p:Vector3,follow:bool,source:int,hp=3):
 func clear_units():
 	clear_dog()
 	for table in [actors,enemies]:
-		for u in table.values():u.body.queue_free()
+		for u in table.values():
+			if u.has("body"):u.body.queue_free()
 		table.clear()
 	commands.clear()
 	pending_action.clear()
 
 func my():
-	return actors.get(local_id,{"p":spawn,"hp":100})
+	return actors.get(local_id,{"p":spawn,"hp":100,"pick":0})
 
 func room_at(p):
 	if zone!=0:return -1
@@ -561,7 +753,7 @@ func phase(i):
 	return mini(5,int(progress[i]/batches()))
 
 func percent():
-	return int(100.0*progress.reduce(func(a,b):return a+b,0)/(rooms.size()*5*batches()))
+	return int(90.0*progress.reduce(func(a,b):return a+b,0)/(rooms.size()*5*batches())+1.25*walls.reduce(func(a,b):return a+b,0))
 
 func cost(i):
 	var layer=phase(i)
@@ -588,20 +780,24 @@ func job(r):
 		["Nyomáspróba","Világítás","Hálózat","Átadás"]]
 	return tasks[layer][mini(3,int(4.0*(int(progress[r])%batches())/batches()))]
 
-func can_pay(c):
+func can_pay(c,user=null):
+	var materials=bag if user==null else pocket(user)
 	for i in range(c.size()):
-		if bag[i]<c[i]:return false
+		if materials[i]<c[i]:return false
 	return true
 
-func task(p):
+func task(p,user=null):
+	var materials=bag if user==null else pocket(user)
 	if at_car(p):return ["Térkép" if zone==0 else "Hazautazás",true]
 	if workshop(p)>=0:return ["Barkácsolás",true]
 	if zone!=0:return ["Gyűjtés",false]
+	var face=wall_at(p)
+	if face>=0:return facade_task(face,user)
 	var r=room_at(p)
 	if r>=0:
 		if phase(r)>=5:return ["Felújítva",false]
-		return [PHASE[phase(r)],can_pay(cost(r))]
-	if p.distance_to(entry)<1.65:return ["Bontás" if barrier else "Barikád",barrier or bag[0]>=3]
+		return [PHASE[phase(r)],can_pay(cost(r),user)]
+	if p.distance_to(entry)<1.65:return ["Bontás" if barrier else "Barikád",barrier or materials[0]>=3]
 	if p.distance_to(spawn)<2.1 and percent()==100:
 		return ["Átadás",enemies.is_empty() and not done]
 	return ["Építés",false]
@@ -613,25 +809,29 @@ func build(id):
 	if now-a.last<100:return
 	a.last=now
 	var p=a.p
-	if zone!=0 or at_car(p) or workshop(p)>=0 or not task(p)[1]:return
+	if zone!=0 or at_car(p) or workshop(p)>=0 or not task(p,a)[1]:return
 	var r=room_at(p)
 	shots.append([p,p+Vector3.UP*.15,2])
-	if r>=0:
+	var face=wall_at(p)
+	if face>=0:
+		for k in facade_cost(face):pocket(a)[k]-=facade_cost(face)[k]
+		if walls[face]==1:shots[-1][2]=4
+		walls[face]+=1
+		report=SIDES[face]+(" • javítva" if walls[face]==1 else " • lefestve")
+		changed=true
+		finish_check()
+	elif r>=0:
 		var c=cost(r)
-		for j in range(3):bag[j]-=c[j]
+		for j in range(3):pocket(a)[j]-=c[j]
 		var before=phase(r)
 		progress[r]+=1
 		noise=minf(100,noise+18)
 		report=ROOMS[r]+"  /  "+PHASE[before]+"  +1"
 		art.update_room(self,r,true)
-		if percent()==100 and not wave:
-			wave=true
-			if night():
-				report="Végső roham! Védd meg a házat!"
-				raid(5+house)
-			else:report="A ház elkészült • átadható"
+		finish_check()
 	elif p.distance_to(entry)<1.65:
-		bag[0]+=2 if barrier else -3
+		if barrier:award(a,0,2)
+		else:pocket(a)[0]-=3
 		barrier=not barrier
 		if barrier:
 			for u in actors.values()+enemies.values():
@@ -648,6 +848,7 @@ func build(id):
 			clear_dog()
 			house+=1
 			transit+=1
+			walls=[0,0,0,0]
 			stock[0]=[]
 			progress=[]
 			barrier=false
@@ -677,13 +878,16 @@ func move(a,d,speed,dt):
 	a.attack=maxf(0,a.attack-dt)
 
 func player_tick(a,dt):
+	var materials=pocket(a)
+	var gun=level(a,"gun")
+	var melee=level(a,"melee")
 	a.harvest-=dt
 	a.shot-=dt
 	var near=-1
-	var reach=2.1
+	var reach=2.1*2.1
 	for i in range(loot.size()):
-		var d=a.p.distance_to(loot[i][0])
-		if d<reach and loot[i][3]<=0 and visible_line(a.p,loot[i][0]):
+		var d=a.p.distance_squared_to(loot[i][0])
+		if d<reach and loot[i][3]<=0 and materials[loot[i][1]]<capacity(a) and visible_line(a.p,loot[i][0]):
 			near=i
 			reach=d
 	if near>=0 and a.harvest<=0:
@@ -696,18 +900,20 @@ func player_tick(a,dt):
 		node[2]+=1
 		if node[2]>=3:
 			var kind=node[1]
-			var gain=harvest_amount(kind,near)
-			bag[kind]+=gain
+			var gain=harvest_amount(kind,near,a)
+			gain=award(a,kind,gain)
 			node[2]=0
 			node[3]=1
 			set_crate(near)
-			create_grid()
-			report="+%d %s"%[gain,MATERIALS[kind]]
-			save_game()
-		shots.append([a.p+Vector3.UP,node[0]+Vector3.UP*.4,0])
+			grid_dirty=true
+			shots.append([a.p,a.p,5])
+			a.notice="+%d %s"%[gain,MATERIALS[kind]]
+			a.until=clock+1.4
+			mark_save()
+		shots.append([a.p+Vector3.UP,node[0]+Vector3.UP*.4,3 if node[1] in [0,5] else 0])
 	if a.shot>0:return
 	var target=-1
-	var best=10.4+.7*gun if bag[3]>0 else 1.85+.11*melee
+	var best=10.4+.7*gun if materials[3]>0 else 1.85+.11*melee
 	for k in enemies:
 		var d=enemies[k].p.distance_to(a.p)
 		if d<best and visible_line(a.p,enemies[k].p):
@@ -715,14 +921,14 @@ func player_tick(a,dt):
 			target=k
 	if target!=-1:
 		var z=enemies[target]
-		a.shot=.24 if bag[3]>0 else .58
+		a.shot=.24 if materials[3]>0 else .58
 		a.attack=.18
 		var v=z.p-a.p
 		a.rot=atan2(v.x,v.z)
-		shots.append([a.p+Vector3.UP*1.24,z.p+Vector3.UP*1.2,1])
-		var power=1+(gun if bag[3]>0 else melee)
-		if bag[3]>0:bag[3]-=1
-		hit_zombie(target,power)
+		shots.append([a.p+Vector3.UP*1.24,z.p+Vector3.UP*1.2,1 if materials[3]>0 else 12])
+		var power=1+(gun if materials[3]>0 else melee)
+		if materials[3]>0:materials[3]-=1
+		hit_zombie(target,power,a)
 
 func grid_point(p):
 	return Vector2i(roundi(p.x*2),roundi(p.z*2))
@@ -773,7 +979,7 @@ func enemy_tick(z,dt):
 				target.p=spawn
 				target.body.position=spawn
 				target.body.velocity=Vector3.ZERO
-				bag[3]=maxi(0,bag[3]-5)
+				pocket(target)[3]=maxi(0,pocket(target)[3]-5)
 				report="Mentés a táborban • elveszett 5 lőszer"
 		return
 	if z.next<=0:
@@ -792,7 +998,11 @@ func simulate(dt):
 	time_step()
 	clock+=dt
 	save_clock+=dt
+	if save_due:
+		save_wait-=dt
+		if save_wait<=0:save_game()
 	if save_clock>7:save_game()
+	if grid_dirty and (night() or not dog.is_empty()):create_grid()
 	noise=maxf(0,noise-dt*.72)
 	if noise>60 and night():
 		noise=24
@@ -805,6 +1015,7 @@ func simulate(dt):
 		if pending_action.get(id,false):build(id)
 	pending_action.clear()
 	if changed:rebuild_keep_loot()
+	drop_tick()
 	dog_tick(dt)
 	for z in enemies.values():enemy_tick(z,dt)
 
@@ -813,39 +1024,117 @@ func rebuild_keep_loot():
 	rebuild()
 	for z in enemies.values():z.next=0
 
+var lan=preload("res://scripts/lan.gd").new()
+var nonces={}
+var requested=""
+var front=false
+var low=false
+var elapsed_ui=0.0
+var cover_mode=false
+
+func performance(compact):
+	low=compact
+	Engine.max_fps=40 if low else 60
+	get_viewport().msaa_3d=Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
+	get_viewport().scaling_3d_scale=.75 if low else 1.0
+	if art.sun:
+		art.sun.shadow_enabled=not low
+		if map:
+			if server:rebuild_keep_loot()
+			else:rebuild()
+	if not testing:
+		var cfg=ConfigFile.new()
+		cfg.set_value("video","compact",low)
+		cfg.save("user://display.cfg")
+
+func begin_play():
+	view.fov=37
+	front=false
+	paused=false
+	get_viewport().disable_3d=false
+	ui.close_panel()
+	ui.address.hide()
+	ui.address.release_focus()
+	ui.queue_redraw()
+
+func go_home():
+	if server:save_game()
+	if online:
+		multiplayer.multiplayer_peer.close()
+		multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
+		lan.hosting=false
+		online=false
+		if not server:disconnected()
+		else:
+			for id in actors.keys():
+				if id!=1:peer_left(id)
+	nonces.clear()
+	front=true
+	paused=false
+	ui.close_panel()
+	ui.show_page(0)
+
 func host():
 	if online:return
+	if lan.nickname=="":
+		lan.note="Előbb válassz játékosnevet."
+		return
+	lan.start()
 	var peer=ENetMultiplayerPeer.new()
 	if peer.create_server(PORT,5 if dedicated else 4)!=OK:
-		report="A szerver nem indult el"
+		lan.note="A 24567-es port foglalt."
 		return
-	if dedicated:clear_units()
+	if dedicated:
+		actors[1].body.queue_free()
+		actors.erase(1)
+		commands.erase(1)
+	multiplayer.server_relay=false
 	multiplayer.multiplayer_peer=peer
 	online=true
+	lan.hosting=true
+	lan.timer=0
 	paused=false
-	report="Szerver • UDP 24567"
-	print("HOST READY")
+	report="Baráti játék • "+lan.nickname
+	print("HOST READY ",lan.nickname," ",lan.identity.left(12))
 
-func join(ip):
-	if online or not ip.is_valid_ip_address():
-		report="Adj meg érvényes IP-címet"
-		return
+func join(friend):
+	if online or not lan.friends.has(friend) or not lan.peers.has(friend) or not lan.peers[friend].hosting:return
 	save_game()
 	var peer=ENetMultiplayerPeer.new()
-	if peer.create_client(ip,PORT)!=OK:
-		report="Sikertelen kapcsolódás"
+	if peer.create_client(lan.peers[friend].ip,PORT)!=OK:
+		lan.note="Sikertelen kapcsolódás"
 		return
+	lan.expected=friend
 	server=false
 	online=true
 	clear_units()
 	multiplayer.multiplayer_peer=peer
 	local_id=0
-	paused=false
-	report="Kapcsolódás…"
+	lan.note="Kapcsolódás…"
 
 func connected():
 	local_id=multiplayer.get_unique_id()
-	print("CLIENT READY")
+	requested=lan.challenge()
+	greet.rpc_id(1,lan.identity,requested)
+
+@rpc("any_peer","call_remote","reliable",2)
+func greet(code:String,challenge:String):
+	var id=multiplayer.get_remote_sender_id()
+	if not server or not nonces.has(id):return
+	if challenge.length()!=48 or not lan.friends.has(code) or not lan.peers.has(code):
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+		return
+	var nonce=nonces[id][0]
+	nonces[id][2]=code
+	prove.rpc_id(id,nonce,lan.sign_value("host|"+challenge+"|"+nonce+"|"+code))
+
+@rpc("authority","call_remote","reliable",2)
+func prove(nonce:String,signature:String):
+	if server or nonce.length()!=48 or not lan.peers.has(lan.expected):return
+	if not lan.authentic(lan.peers[lan.expected].pub,"host|"+requested+"|"+nonce+"|"+lan.identity,signature):
+		disconnected()
+		return
+	identify.rpc_id(1,lan.sign_value("guest|"+nonce+"|"+lan.expected))
 
 func disconnected():
 	if server:return
@@ -859,17 +1148,24 @@ func disconnected():
 	rebuild()
 	add_player(1)
 	actors[1].hp=saved_hp
-	report="Kapcsolat megszakadt"
+	actors[1].pick=saved_pick
+	lan.note="A kapcsolat megszakadt."
+	front=not testing
+	if front:ui.show_page(1)
 
 func peer_join(id):
-	if server:add_player(id)
+	if server:nonces[id]=[lan.challenge(),Time.get_ticks_msec()+6500,""]
+
 
 func peer_left(id):
+	nonces.erase(id)
 	if not server or not actors.has(id):return
 	var a=actors[id]
+	record(a)
 	a.body.queue_free()
 	actors.erase(id)
 	commands.erase(id)
+	save_game()
 
 @rpc("any_peer","call_remote","unreliable_ordered",1)
 func steer(d:Vector2):
@@ -886,13 +1182,17 @@ func compact_units(table):
 	var out={}
 	for k in table:
 		var a=table[k]
-		out[k]={"p":a.p,"rot":a.rot,"walk":a.walk,"hp":a.hp,"attack":a.attack,"harvest":a.get("harvest",0),"follow":a.get("follow",false)}
+		out[k]={"p":a.p,"rot":a.rot,"walk":a.walk,"attack":a.attack,"harvest":a.get("harvest",0),"follow":a.get("follow",false)}
 	return out
 
-func snapshot():
+func notice(a):
+	return a.get("notice","") if a.get("until",0)>clock else report
+
+func snapshot(viewer=1):
 	var timers=[]
 	for n in loot:timers.append([n[2],n[3]])
-	return [house,progress,bag,null,barrier,noise,wave,done,quick,report,compact_units(actors),compact_units(enemies),timers,shots,sun_tick,day_num,zone,visits,machines,gun,melee,route,loading,transit,pick,fed,vitality,dog_packet()]
+	var personal=actors.get(viewer,{"hp":100,"pick":0})
+	return [house,progress,pocket(personal),level(personal,"pack"),barrier,noise,wave,done,quick,notice(personal),compact_units(actors),compact_units(enemies),timers,shots,sun_tick,day_num,zone,visits,machines,level(personal,"gun"),level(personal,"melee"),route,loading,transit,personal.pick,fed,vitality,dog_packet(),personal.hp,walls,air_ticks]
 
 @rpc("authority","call_remote","unreliable_ordered",3)
 func receive(seq:int,idx:int,total:int,raw_size:int,chunk:PackedByteArray):
@@ -906,12 +1206,13 @@ func receive(seq:int,idx:int,total:int,raw_size:int,chunk:PackedByteArray):
 	expected_index+=1
 	if expected_index<total:return
 	var s=bytes_to_var(net_buffer.decompress(raw_size))
-	if not s is Array or s.size()!=28:return
-	var refresh=zone!=s[16] or machines!=s[18] or transit!=s[23] or house!=s[0] or barrier!=s[4] or quick!=s[8]
+	if not s is Array or s.size()!=31:return
+	var refresh=walls!=s[29] or zone!=s[16] or machines!=s[18] or transit!=s[23] or house!=s[0] or barrier!=s[4] or quick!=s[8]
 	var prior=progress
 	house=s[0]
 	progress=s[1]
 	bag=s[2]
+	backpack=s[3]
 	barrier=s[4]
 	noise=s[5]
 	wave=s[6]
@@ -928,11 +1229,16 @@ func receive(seq:int,idx:int,total:int,raw_size:int,chunk:PackedByteArray):
 	route=s[21]
 	loading=s[22]
 	transit=s[23]
-	pick=s[24]
+	walls=s[29]
+	air_ticks=s[30]
 	fed=s[25]
 	vitality=s[26]
 	dog=s[27]
 	actors=s[10]
+	if actors.has(local_id):
+		if front:begin_play()
+		actors[local_id].hp=s[28]
+		actors[local_id].pick=s[24]
 	enemies=s[11]
 	if refresh:rebuild()
 	elif zone==0:
@@ -947,12 +1253,14 @@ func receive(seq:int,idx:int,total:int,raw_size:int,chunk:PackedByteArray):
 	if testing and tick%45==0:print("SYNC ",actors.size())
 
 func save_game():
+	save_due=false
 	save_clock=0
 	if not server or (testing and not checking_save):return
 	var mobs=[]
 	for z in enemies.values():mobs.append([z.p.x,z.p.z,z.hp,z.follow,z.source])
 	remember()
-	var data=[house,progress,bag,null,barrier,noise,wave,done,quick,mobs,stock,sun_tick,day_num,zone,visits,machines,gun,melee,pick,fed,vitality,actors[1].hp if actors.has(1) else 100]
+	for a in actors.values():record(a)
+	var data=[house,progress,bag,backpack,barrier,noise,wave,done,quick,mobs,stock,sun_tick,day_num,zone,visits,machines,gun,melee,actors[1].pick if actors.has(1) else saved_pick,fed,vitality,actors[1].hp if actors.has(1) else saved_hp,walls,air_ticks,entered,profiles]
 	var f=FileAccess.open(SAVE+".tmp",FileAccess.WRITE)
 	if not f:
 		report="Mentési hiba"
@@ -963,12 +1271,15 @@ func save_game():
 		report="Mentési hiba"
 
 func read_save():
-	if not FileAccess.file_exists(SAVE):return
-	var s=JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-	if not s is Array or s.size() not in [11,18,22] or int(s[0]) not in range(10):return
+	var src=SAVE
+	if not FileAccess.file_exists(src) and not testing and not dedicated:src="user://save_campaign.json"
+	if not FileAccess.file_exists(src):return
+	var s=JSON.parse_string(FileAccess.get_file_as_string(src))
+	if not s is Array or s.size() not in [11,18,22,26] or int(s[0]) not in range(10):return
 	house=int(s[0])
 	progress=s[1].map(func(i):return int(i))
 	bag=s[2].map(func(i):return int(i))
+	backpack=clampi(int(s[3]),0,4) if s.size()==26 else 0
 	barrier=s[4]
 	noise=s[5]
 	wave=s[6]
@@ -978,10 +1289,18 @@ func read_save():
 		migrate_progress()
 		bag.append_array([0,0])
 	else:
-		pick=int(s[18])
+		saved_pick=int(s[18])
 		fed=int(s[19])
 		vitality=int(s[20])
 		saved_hp=int(s[21])
+	if s.size()==26:
+		walls=s[22].map(func(i):return int(i))
+		air_ticks=int(s[23])
+		entered=s[24]
+		profiles=s[25]
+	else:
+		bag.append(0)
+		if done or wave:walls=[2,2,2,2]
 	if s.size()==11:
 		bag.append_array([0,0,0,0,0,0,0])
 		# Legacy saves only tracked the most recent cooldown, not lifetime collections.
@@ -993,6 +1312,9 @@ func read_save():
 	day_num=int(s[12])
 	zone=int(s[13])
 	visits=s[14].map(func(i):return int(i))
+	if s.size()<26:
+		visits.append(0)
+		stock.append([])
 	machines=s[15]
 	gun=int(s[16])
 	melee=int(s[17])
@@ -1000,13 +1322,19 @@ func read_save():
 
 func reset_campaign(fast):
 	clear_dog()
-	pick=0
+	backpack=0
+	saved_pick=0
+	if actors.has(1):actors[1].pick=0
+	profiles={}
+	walls=[0,0,0,0]
+	air_ticks=-1
+	entered=false
 	fed=0
 	vitality=HEALTH
 	saved_hp=100
 	house=0
 	progress=[]
-	bag=[0,0,0,48,0,0,0,0,0,0,0,0,0]
+	bag=[0,0,0,48,0,0,0,0,0,0,0,0,0,0]
 	noise=0
 	wave=false
 	done=false
@@ -1015,8 +1343,8 @@ func reset_campaign(fast):
 	sun_tick=0
 	day_num=1
 	zone=0
-	visits=[0,0,0,0]
-	stock=[[],[],[],[]]
+	visits=[0,0,0,0,0]
+	stock=[[],[],[],[],[]]
 	machines=[false,false]
 	gun=0
 	melee=0
@@ -1026,9 +1354,10 @@ func reset_campaign(fast):
 	ui.close_panel()
 
 func _notification(what):
-	if what==NOTIFICATION_WM_CLOSE_REQUEST or what==NOTIFICATION_APPLICATION_PAUSED:save_game()
+	if is_instance_valid(map) and (what==NOTIFICATION_WM_CLOSE_REQUEST or what==NOTIFICATION_APPLICATION_PAUSED):save_game()
 
 func _physics_process(dt):
+	if front or not is_instance_valid(map):return
 	if paused and not online:return
 	tick+=1
 	var d=Input.get_vector("left","right","up","down",.17)
@@ -1048,12 +1377,14 @@ func _physics_process(dt):
 		simulate(dt)
 		if tick%4==0:
 			if online and multiplayer.get_peers().size():
-				var raw=var_to_bytes(snapshot())
-				var packed=raw.compress()
-				var count=ceili(packed.size()/1080.0)
 				net_seq+=1
-				for i in range(count):
-					receive.rpc(net_seq,i,count,raw.size(),packed.slice(i*1080,(i+1)*1080))
+				for peer in multiplayer.get_peers():
+					if not actors.has(peer):continue
+					var raw=var_to_bytes(snapshot(peer))
+					var packed=raw.compress()
+					var count=ceili(packed.size()/1080.0)
+					for i in range(count):
+						receive.rpc_id(peer,net_seq,i,count,raw.size(),packed.slice(i*1080,(i+1)*1080))
 			for shot in shots:art.effect(self,shot)
 			shots=[]
 	elif local_id!=0 and multiplayer.multiplayer_peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED:
@@ -1061,18 +1392,84 @@ func _physics_process(dt):
 		if pressed:request_build.rpc_id(1)
 
 func _process(dt):
+	if cover_mode or not is_instance_valid(map):return
+	lan.poll(dt)
+	for id in nonces.keys():
+		if nonces[id][1]<Time.get_ticks_msec():
+			nonces.erase(id)
+			if online:multiplayer.multiplayer_peer.disconnect_peer(id)
 	if dedicated:return
+	elapsed_ui+=dt
+	if front:
+		if elapsed_ui>.115:
+			ui.queue_redraw()
+			elapsed_ui=0
+		return
 	var p=my().p
-	var focus=p+Vector3(0,.35,-.65)
-	view.global_position=focus+Vector3(0,12.6,10.8)
+	sound.steps(self,p)
+	var overhead=0.0
+	if zone==0:
+		overhead=smoothstep(depth-1,depth+.38,-p.z)*(1.0-smoothstep(depth+1.4,depth+6,-p.z))*(1.0-smoothstep(width*.5+.5,width*.5+4,absf(p.x)))
+	var focus=p+Vector3(0,.35,-.65*(1-overhead))
+	view.global_position=focus+Vector3(0,lerpf(12.6,16.2,overhead),lerpf(10.8,.22,overhead))
 	view.look_at(focus)
 	art.sync(self,dt)
-	ui.queue_redraw()
+	if not low or elapsed_ui>=.049:
+		ui.queue_redraw()
+		elapsed_ui=0
+
+func test_pack():
+	add_player(7)
+	var guest=actors[7]
+	var mine=bag.duplicate()
+	guest.hp=41
+	guest.pick=2
+	guest.items[0]=999
+	if award(guest,0,20)!=1 or award(guest,0,1)!=0 or capacity(guest)!=1000:return false
+	guest.items[4]=34
+	guest.items[9]=16
+	guest.items[8]=2
+	guest.p=depots[2]
+	if not craft(7,2,0) or guest.gun!=1 or gun!=0:return false
+	for i in range(4):
+		if not pack_up(guest) or capacity(guest)!=1250+250*i:return false
+	if pack_up(guest) or guest.items[4]!=0 or guest.items[9]!=0:return false
+	var state=snapshot(7)
+	if state[2][0]!=1000 or state[28]!=41 or state[24]!=2 or state[19]!=1:return false
+	if state[10][1].has("hp") or snapshot()[10][7].has("items") or snapshot()[10][7].has("pick"):return false
+	if bag!=mine or capacity()!=1000:return false
+	peer_left(7)
+	route=1
+	arrive()
+	var a=actors[1]
+	a.p=DROP
+	drop_test(1)
+	drop_test(0)
+	if air_ticks!=-1:return false
+	a.p=spawn
+	drop_tick()
+	a.p=DROP
+	drop_test(0)
+	for i in range(300):drop_tick()
+	if air_ticks!=0 or bag!=mine:return false
+	drop_tick()
+	if air_ticks!=-1 or bag[KIT]!=4 or bag[3]!=mine[3]+60 or bag[8]!=12:return false
+	drop_test(0)
+	if air_ticks!=-1:return false
+	route=0
+	arrive()
+	bag=mine
+	print("PERSONAL PACK + AIRDROP PASS")
+	return true
 
 func check():
+	if not OS.has_feature("editor") and not ui.start_picture:
+		printerr("Missing in-game cover")
+		get_tree().quit(1)
+		return
 	set_physics_process(false)
 	var a=actors[1]
-	var ok=test_sites() and test_companion()
+	var ok=test_pack() and test_sites() and test_companion()
 	if not ok:
 		printerr("SITES FAILED ", zone, " ", bag, " ", loot.size())
 		get_tree().quit(1)
@@ -1085,7 +1482,7 @@ func check():
 		for r in range(rooms.size()):
 			ok=ok and room_at(rooms[r])==r
 			progress[r]=5*batches()
-		ok=ok and percent()==100
+		ok=ok and percent()==90
 	reset_campaign(true)
 	rebuild()
 	a.body.position=spawn
@@ -1101,7 +1498,7 @@ func check():
 		move(a,Vector2.UP,4.8,1.0/60)
 	ok=ok and a.p.z>depth
 	a.p=rooms[0]
-	bag=[80,80,80,100,0,0,0,0,0,0,0,0,0]
+	bag=[80,80,80,100,0,0,0,0,0,0,0,0,0,0]
 	a.last=-1000
 	build(1)
 	build(1)
@@ -1114,13 +1511,21 @@ func check():
 	# Verify all ten handovers in quick mode through the same authoritative actions.
 	enemies_clear()
 	for h in range(10):
-		bag=[10000,10000,10000,500,0,0,0,0,0,0,0,0,0]
+		bag=[10000,10000,10000,500,0,0,0,0,0,0,0,0,0,0]
 		for i in range(rooms.size()):
 			a.p=rooms[i]
 			for j in range(5-phase(i)):
 				a.last=-1000
 				build(1)
-		ok=ok and percent()==100 and wave and enemies.is_empty()
+		ok=ok and percent()==90 and not task(spawn)[1]
+		bag[PAINT]=4
+		for point in [entry+Vector3(-3,0,1.8),Vector3(-width*.5-1,0,0),Vector3(0,0,-depth-1),Vector3(width*.5+1,0,0)]:
+			a.p=point
+			for step in range(2):
+				a.last=-1000
+				build(1)
+		print("FACE ",h, " ",walls, " ",bag[PAINT]," ",percent())
+		ok=ok and percent()==100 and wave and enemies.is_empty() and bag[PAINT]==0
 		enemies_clear()
 		a.last=-1000
 		a.p=spawn
@@ -1183,12 +1588,13 @@ func test_sites():
 	if night() or day_num!=2 or not enemies.is_empty() or remaining()!="15:00":return false
 	a.p=loot[5][0]+Vector3(0,0,1.15)
 	for i in range(3):player_tick(a,.42)
+	create_grid()
 	if loot[5][3]!=1 or loot_bodies[5].collision_layer!=0:return false
 	if grid.is_point_solid(grid_point(loot[5][0])):return false
 	for i in range(3000):time_step()
 	rebuild_keep_loot()
 	if loot[5][3]!=1:return false
-	for to in [1,2,3,1]:
+	for to in [1,2,3,4,1]:
 		if not test_trip(to):return false
 		if remaining_loot()!=12:return false
 		for i in range(loot.size()):
@@ -1320,7 +1726,7 @@ func test_companion():
 	rebuild()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	checking_save=false
-	if vitality!=176 or pick!=5 or fed!=50 or dog.is_empty() or bag[MEAT]!=7:return false
+	if vitality!=176 or saved_pick!=5 or fed!=50 or dog.is_empty() or bag[MEAT]!=7:return false
 	if not test_trip(1) or dog.is_empty():return false
 	enemies_clear()
 	reset_campaign(false)
@@ -1330,43 +1736,70 @@ func test_companion():
 	print("COMPANION PASS")
 	return true
 
+func cover_camera():
+	art.sync(self,.1)
+	view.fov=49
+	view.global_position=Vector3(8,7.6,depth+13)
+	view.look_at(Vector3(-3.6,1.33,depth+2.7))
+
+func picture(i):
+	ui.queue_redraw()
+	for j in range(3):await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/photos/scene%d.png"%i)
+
 func photos():
 	set_physics_process(false)
 	var a=actors[1]
-	house=1
-	progress=[]
-	rebuild()
-	a.p=rooms[0]+Vector3(1.05,0,1.18)
-	bag=[41,20,36,48,5,6,2,1,6,3,0,59,2]
-	report="Műhely • felújítás"
-	for i in range(9):
-		ui.close_panel()
-		match i:
-			0,1,2,3,4:
-				progress[0]=[0,1,27,51,75][i]
-				art.update_room(self,0)
-			5:
-				a.p=spawn
-				report="Etetés • 50 rothadt hús"
-			6:
-				fed=50
-				bag[MEAT]=9
-				dog.p=spawn+Vector3(-1.3,0,.55)
-				dog.rot=-.58
-				dog.attack=.15
-				sun_tick=DAY+1200
-				enemy(dog.p+Vector3(-.84,0,1.02),true,0)
-				report="A kutya csatlakozott!"
-			7:
-				enemies_clear()
-				sun_tick=1300
-				a.p=depots[0]+Vector3(0,0,1.3)
-				ui.open_panel(0)
-			8:
-				vitality=15
-				pick=4
-				ui.open_panel(4)
-		for j in range(4):await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/photos/scene%d.png"%i)
+	cover_mode=true
+	ui.hide()
+	sun_tick=DAY-720
+	cover_camera()
+	for j in range(4):await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var cover=get_viewport().get_texture().get_image()
+	if OS.has_feature("editor"):cover.save_jpg("res://title.jpg",.964)
+	ui.start_picture=ImageTexture.create_from_image(cover)
+	ui.show()
+	front=true
+	ui.show_page(0)
+	await picture(0)
+	begin_play()
+	cover_mode=false
+	sun_tick=6400
+	a.pick=3
+	a.hp=73
+	gun=2
+	melee=1
+	bag=[41,20,36,48,15,6,2,1,6,7,0,59,2,3]
+	report="Felszerelés"
+	ui.open_panel(4)
+	await picture(1)
+	ui.close_panel()
+	a.p=spawn
+	await picture(2)
+	ui.open_panel(-1)
+	a.p=car-Vector3(2.85,0,0)
+	ui.selection=3
+	await picture(3)
+	ui.close_panel()
+	route=4
+	arrive()
+	a.p=Vector3(0,0,7)
+	await picture(4)
+	a.p=Vector3(-3.7,0,-6.8)
+	await picture(5)
+	route=1
+	arrive()
+	a.p=Vector3(-1,0,-.8)
+	air_ticks=53
+	await picture(6)
+	route=0
+	arrive()
+	walls=[2,2,2,2]
+	rebuild_keep_loot()
+	a.p=spawn
+	await picture(7)
+	a.p=rooms[0]+Vector3(0,0,1.1)
+	await picture(8)
 	get_tree().quit()

@@ -1,7 +1,7 @@
 name: Dead Contract
 on:
   push:
-    branches: [main, dead-contract-dev, workshop-003, companion-003]
+    branches: [main, dead-contract-dev, workshop-003, companion-003, facades-004]
     paths: ['project.godot', 'scripts/**', 'data/**', 'Main.tscn', 'export_presets.cfg', '.github/workflows/contract.yml']
   workflow_dispatch:
 permissions:
@@ -42,6 +42,8 @@ jobs:
           timeout 70 godot --headless -- --check 2>&1 | tee /tmp/check.log
           grep -q 'CONTRACT PASS' /tmp/check.log
           ! grep -E 'SCRIPT ERROR|ERROR:' /tmp/check.log
+      - name: Check separate LAN profiles, invitation and reconnect
+        run: bash tests/lan.sh
       - name: Capture game
         run: |
           mkdir -p /tmp/photos
@@ -49,6 +51,7 @@ jobs:
           timeout 160 xvfb-run -a godot --audio-driver Dummy -- --photos 2>&1 | tee /tmp/photos.log
           if grep -Eq 'SCRIPT ERROR|ERROR:' /tmp/photos.log; then exit 1; fi
           test -s /tmp/photos/scene8.png
+          test -s title.jpg
       - uses: actions/upload-artifact@v4
         with:
           name: scenes
@@ -122,5 +125,5 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v0.0.3 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Release already exists"; exit 0; fi
-          gh release create v0.0.3 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Dead Contract 0.0.3 • Hűséges társ" --notes "Minden anyagbeadás látható a szobán. A gépműhelyben fejleszthető a csákány. A második háztól etesd meg a kutyát 50 rothadt hússal (F vagy B), a medkitet H vagy X használja. Az Android tesztkulcs miatt újratelepítésre lehet szükség, ami törölheti a helyi mentést. Linuxon chmod +x szükséges." DeadContract.apk DeadContract-AMD64.AppImage DeadContract-ARM64.AppImage
+          if gh release view v0.0.4 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Release already exists"; exit 0; fi
+          gh release create v0.0.4 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Dead Contract 0.0.4 • Egy csapatban" --notes "Név szerinti közös játék és külön profilok helyi hálózaton, személyes hátizsák, barkácsáruház, külső felújítás, új hangok és takarékos grafika. A Linux AppImage önálló, a szerver is benne van. Az Android tesztkulcs miatt újratelepítésre lehet szükség, ami törölheti a helyi mentést." DeadContract.apk DeadContract-AMD64.AppImage DeadContract-ARM64.AppImage

@@ -1,6 +1,7 @@
 extends RefCounted
 var world_root
 var batch = {}
+var compact=false
 var mat_cache = {}
 var geo = {}
 var loot_nodes=[]
@@ -42,7 +43,7 @@ func setup(g):
 	sun.rotation_degrees=Vector3(-46,-48,0)
 	sun.light_color=Color("ffdda3")
 	sun.light_energy=1.19
-	sun.shadow_enabled=true
+	sun.shadow_enabled=not g.low
 	sun.directional_shadow_max_distance=45
 	sun.shadow_bias=.046
 	g.add_child(sun)
@@ -62,6 +63,7 @@ func reset(root):
 	batch.clear()
 	loot_nodes.clear()
 	lamps.clear()
+	cutaways.clear()
 	interiors.clear()
 	rng.seed=401
 	is_batch=true
@@ -70,9 +72,12 @@ func material(tint):
 	if not mat_cache.has(tint):
 		var m=StandardMaterial3D.new()
 		m.roughness=.83
-		if tint=="batch":
+		if tint in ["batch","compact"]:
 			m.vertex_color_use_as_albedo=true
 			m.vertex_color_is_srgb=true
+			if tint=="compact":
+				mat_cache[tint]=m
+				return m
 			m.uv1_triplanar=true
 			m.uv1_world_triplanar=true
 			m.uv1_scale=Vector3.ONE*.32
@@ -95,8 +100,11 @@ func part(parent,pos,size,c,shape="box",rot=Vector3.ZERO):
 	var scale=size if shape=="box" else size*Vector3(1,.5,1)
 	var tr=Transform3D(Basis.from_euler(rot).scaled_local(scale),pos)
 	if is_batch and parent==world_root:
-		if not batch.has(shape):batch[shape]=[]
-		batch[shape].append([tr,Color(c).srgb_to_linear()])
+		# Separate distant scenery so the renderer can cull whole blocks.
+		var cell=Vector2i(floori((pos.x+8)/16),floori((pos.z+8)/16)) if compact else Vector2i.ZERO
+		var key=[shape,cell]
+		if not batch.has(key):batch[key]=[]
+		batch[key].append([tr,Color(c).srgb_to_linear()])
 		return
 	var n=MeshInstance3D.new()
 	n.mesh=geo[shape]
@@ -110,13 +118,13 @@ func flush():
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.use_colors=true
-		mm.mesh=geo[key]
+		mm.mesh=geo[key[0]]
 		mm.instance_count=batch[key].size()
 		for i in range(mm.instance_count):
 			mm.set_instance_transform(i,batch[key][i][0])
 			mm.set_instance_color(i,batch[key][i][1])
 		inst.multimesh=mm
-		inst.material_override=material("batch")
+		inst.material_override=material("compact" if compact else "batch")
 		world_root.add_child(inst)
 	batch.clear()
 	is_batch=false
@@ -299,16 +307,136 @@ func furniture(g,p,i):
 				box(sx-side*.13,.91,z+(j-1)*.78,.085,.48,.56,"7b5230")
 				box(sx-side*.18,.91,z+(j-1)*.78,.027,.41,.49,["eab161","9fba97","7ca9af"][j])
 
+var cutaways=[]
+var supply_crate
+var chute
+
+func surface_color(g,index):
+	return ["916d56","cfbaa1",g.plan.accent][g.walls[index]]
+
+func panel_wall(g,x,z,w,d,height,c):
+	var node=group(world_root)
+	var low=.22
+	g.block(Vector3(x,1.42,z),Vector3(w,2.84,d))
+	box(x,low*.5,z,w,low,d,"735745")
+	part(node,Vector3(x,(height+low)*.5,z),Vector3(w,height-low,d),c)
+	part(node,Vector3(x,height+.02,z),Vector3(w+.025,.06,d+.025),WOOD)
+	cutaways.append([node,AABB(Vector3(x-w*.5-.26,0,z-d*.5-.26),Vector3(w+.52,height+.04,d+.52))])
+	return node
+
+func weather(parent,center,w,angle,stage):
+	var f=group(parent,center)
+	f.rotation.y=angle
+	for j in range(10):
+		part(f,Vector3(0,.27+j*.279,.008),Vector3(w,.019,.019),"6b4c3b" if stage==0 else "e5c4a0")
+	if stage==2:
+		part(f,Vector3(0,.19,.04),Vector3(w,.14,.08),CREAM)
+		part(f,Vector3(0,2.82,.04),Vector3(w,.14,.08),CREAM)
+		return
+	for k in range(int(w*2.7)):
+		var h=.25+fmod(k*.73,2.45)
+		var x=(fmod((k+4)*.618,1.0)-.5)*(w-.68)
+		part(f,Vector3(x,h,.023),Vector3(.32+fmod(k*.21,.38),.15+.09*sin(k),.035),"d0aba0" if stage else "794738","box",Vector3(0,0,.1*sin(k)))
+		if stage==0:
+			part(f,Vector3(x+.09,h+.09,.045),Vector3(.24,.041,.03),"583c2e","box",Vector3(0,0,-.8))
+
+func update_visibility(g,p):
+	var inside=absf(p.x)<g.width*.5 and absf(p.z)<g.depth
+	roof.visible=not inside
+	for pair in cutaways:
+		pair[0].visible=not inside or pair[1].intersects_segment(p+Vector3.UP*.13,g.view.global_position)==null
+
+func drop_model(g):
+	var marker=group(world_root,g.DROP)
+	for i in range(20):
+		var a=i*TAU/20
+		part(marker,Vector3(1.44*sin(a),.048,1.44*cos(a)),Vector3(.35,.032,.075),"ffcd69","box",Vector3(0,a,0))
+	for s in [-1,1]:
+		part(marker,Vector3(0,.053,0),Vector3(.13,.027,1.69),"ffcd69","box",Vector3(0,s*.78,0))
+	supply_crate=group(marker)
+	part(supply_crate,Vector3(0,.51,0),Vector3(1.28,1,1.12),"536746")
+	part(supply_crate,Vector3(0,1.01,0),Vector3(1.33,.16,1.16),"e0822b")
+	for s in [-1,1]:
+		part(supply_crate,Vector3(.48*s,.57,0),Vector3(.075,1.09,1.21),IRON)
+	for size in [Vector3(.19,.62,.045),Vector3(.62,.19,.045)]:
+		part(supply_crate,Vector3(0,.55,.57),size,"f9f1ce")
+	chute=group(supply_crate)
+	for i in range(10):
+		var a=i*TAU/10
+		var point=Vector3(sin(a),0,cos(a))
+		part(chute,point*1.04+Vector3.UP*3.59,Vector3(1.34,.99,1.37),"e47725" if i%2 else CREAM,"ball")
+		var line=group(chute,point*.93+Vector3.UP*2.13)
+		line.rotation.y=a
+		part(line,Vector3.ZERO,Vector3(.024,2.42,.024),CREAM,"box",Vector3(.36,0,0))
+	part(chute,Vector3(0,3.8,0),Vector3(2.57,1.11,2.57),"d85021","ball")
+
+func store_scene(g):
+	box(0,.002,-3,20,.055,16,"928874")
+	for k in range(17):
+		box(0,.033,k-11,20,.01,.022,"60584e")
+		box(k*1.23-9.85,.034,-3,.018,.012,16,"645f59")
+	wall(g,0,-11,20,.28,3.6,"807569")
+	box(0,2.68,-10.78,14,1.26,.15,"974023")
+	var signboard=Label3D.new()
+	signboard.text="BARKÁCS   /   FESTÉK"
+	signboard.font_size=78
+	signboard.pixel_size=.012
+	signboard.position=Vector3(0,2.75,-10.64)
+	world_root.add_child(signboard)
+	for side in [-1,1]:
+		wall(g,side*10,-3,.24,16,2.31,"806658")
+		wall(g,side*6.66,5,6.65,.27,1.13,"9d8061")
+		for i in range(5):box(side*(3.74+1.37*i),1.44,5,.18,2.95,.24,IRON)
+		box(side*6.66,2.97,5,6.85,.28,.45,"c35a24")
+		# Two fallen racks meet above the open aisle.
+		var frame=group(world_root,Vector3(side*3.26,0,4.48))
+		frame.rotation.z=side*.725
+		for rail in [-1,1]:
+			for rail_z in [-1,1]:
+				part(frame,Vector3(rail*.48,2.29,rail_z*.53),Vector3(.115,4.63,.105),"385260")
+		for k in range(7):
+			part(frame,Vector3(0,k*.73+.18,0),Vector3(1.16,.104,1.18),"d86b2e")
+		g.block(Vector3(side*2.86,1,4.48),Vector3(1.5,2,1.2))
+		for pos in [-6,-1.45]:
+			var x=side*5.6
+			var rack=group(world_root,Vector3(x,0,pos))
+			rack.rotation.x=side*(.15 if pos==-6 else .38)
+			for j in [-1,1]:
+				for k in [-1,1]:
+					part(rack,Vector3(j*2.17,1.14,k*.39),Vector3(.12,2.27,.12),"375970")
+			for j in range(4):
+				part(rack,Vector3(0,.21+j*.64,0),Vector3(4.54,.12,.97),"b95226")
+				part(rack,Vector3(0,.28+j*.64,0),Vector3(4.22,.045,.88),"b4a78c")
+			g.block(Vector3(x,1,pos),Vector3(4.5,2,1.18))
+		lamp(Vector3(side*3.17,2.67,-9.6))
+		for j in range(8):
+			box(side*(8.6+.47*sin(j)),.16,-8+j*1.53,.81,.28,.71,"87613a",Vector3(.17,j,.1))
+	for i in range(310):
+		var x=rng.randf_range(-9.65,9.65)
+		var z=rng.randf_range(-10,4.5)
+		var tint=["9b713a","655a51","a68e6f","baa883","654439","caccc8"][i%6]
+		box(x,.062,z,rng.randf_range(.1,.66),.04+rng.randf()*.05,rng.randf_range(.062,.26),tint,Vector3(0,i,0))
+		if i%13==0:
+			part(world_root,Vector3(x,.122,z),Vector3(.215,.506,.214),["bb5625","9da7a2","3a6970"][i%3],"pole",Vector3(PI/2,i,0))
+	for x in [-4.6,4.6]:
+		part(world_root,Vector3(x,.044,1.36),Vector3(1.75,.023,.82),"bf502c" if x<0 else "518393","ball")
+	vehicle(g,g.car,"2b8894")
+	flush()
+	crates(g)
+
 func house_model(g):
 	var w=g.width
 	var d=g.depth
 	var rw=g.plan.width
 	var c=g.plan.accent
 	box(0,-.045,0,w+.55,.1,d*2+.55,"686655")
-	wall(g,0,-d,w,.22,2.95,"d5be96")
+	var back=panel_wall(g,0,-d,w,.22,2.95,surface_color(g,2))
+	weather(back,Vector3(0,0,-d-.12),w,PI,g.walls[2])
 	for s in [-1,1]:
-		wall(g,s*w*.5,0,.2,d*2,1.14,c)
-		wall(g,s*(w+2.35)*.25,d,(w-2.35)*.5,.25,.48,c)
+		var idx=1 if s<0 else 3
+		var side_panel=panel_wall(g,s*w*.5,0,.2,d*2,2.95,surface_color(g,idx))
+		weather(side_panel,Vector3(s*(w*.5+.11),0,0),d*2,s*PI/2,g.walls[idx])
+		g.block(Vector3(s*(w+2.35)*.25,1.4,d),Vector3((w-2.35)*.5,2.8,.25))
 		for j in range(2):
 			var x=s*(w/2+.24)
 			var z=d*(j-.5)
@@ -317,15 +445,15 @@ func house_model(g):
 			var x=i*rw-w*.5
 			if absf(x)<.1:
 				for side in [-1,1]:
-					wall(g,1.12*side,s*(1.4+g.plan.depth*.55),.14,g.plan.depth*.72,.87,"c9a771")
+					panel_wall(g,1.12*side,s*(1.4+g.plan.depth*.55),.14,g.plan.depth*.72,2.32,"c9a771")
 				continue
-			wall(g,x,s*(1.35+g.plan.depth*.5),.17,g.plan.depth,.86,"c4aa7f")
+			panel_wall(g,x,s*(1.35+g.plan.depth*.5),.17,g.plan.depth,2.32,"c4aa7f")
 		for i in range(int(g.plan.cols)):
 			var x=(i+.5)*rw-w*.5
 			for side in [-1,1]:
 				var seg=(rw-2.35)*.5
 				var xx=x+side*(rw*.5-seg*.5)
-				if absf(xx)>seg*.5+.7:wall(g,xx,s*1.35,seg,.15,.54,"c2966a")
+				if absf(xx)>seg*.5+.7:panel_wall(g,xx,s*1.35,seg,.15,2.32,"c2966a")
 	if g.barrier:
 		g.block(g.entry+Vector3.UP*.8,Vector3(2.42,1.66,.25))
 		for k in range(5):box(0,.19+.29*k,d,2.56,.23,.21,WOOD,Vector3(0,0,.025*k))
@@ -335,11 +463,13 @@ func house_model(g):
 		update_room(g,i)
 		if p.z<0:window_at(p.x,-d+.15)
 	for i in range(int(w/.36)):box(-w/2+.2+.36*i,.017,0,.349,.026,2.54,"b58d60" if i%2 else "bd9463")
-	fronts=group(world_root)
 	for s in [-1,1]:
 		var x=s*(w+2.35)*.25
-		part(fronts,Vector3(x,1.52,d),Vector3((w-2.35)*.5,2.86,.24),c)
-		for k in range(10):part(fronts,Vector3(x,.26+k*.28,d+.129),Vector3((w-2.35)*.5,.018,.02),"783e29")
+		fronts=group(world_root)
+		var size=Vector3((w-2.35)*.5,2.94,.24)
+		part(fronts,Vector3(x,1.5,d),size,surface_color(g,0))
+		weather(fronts,Vector3(x,0,d+.13),size.x,0,g.walls[0])
+		cutaways.append([fronts,AABB(Vector3(x,1.5,d)-size*.5,size).grow(.26)])
 		part(fronts,Vector3(x,1.54,d+.2),Vector3(2.34,1.64,.18),"422f22")
 		part(fronts,Vector3(x,1.54,d+.32),Vector3(2.12,1.45,.09),"88a8ac")
 		for k in [-1,0,1]:
@@ -349,21 +479,23 @@ func house_model(g):
 		part(fronts,Vector3(s*1.17,1.5,d+.13),Vector3(.19,3,.32),WOOD)
 		part(fronts,Vector3(s*1.58,2.1,d+.32),Vector3(.21,.41,.21),"ffcd69")
 		for j in range(3):box(s*1.52,.07+j*.12,d+.76,.43,.11,.44,"96633f")
-	part(fronts,Vector3(0,2.78,d),Vector3(2.55,.47,.29),WOOD)
+	var lintel=group(world_root)
+	cutaways.append([lintel,AABB(Vector3(-1.35,2.45,d-.3),Vector3(2.7,.64,.65))])
+	part(lintel,Vector3(0,2.78,d),Vector3(2.55,.47,.29),WOOD)
 	roof=group(world_root)
 	for s in [-1,1]:
 		var pitch=s*.28
-		var length=(d+.55)/cos(.28)
+		var length=(d+.21)/cos(.28)
 		var rot=Vector3(pitch,0,0)
-		var pos=Vector3(0,3.04+(d+.55)*.144,s*(d+.55)*.5)
-		part(roof,pos,Vector3(w+1,.22,length),"774232","box",rot)
+		var pos=Vector3(0,3.04+(d+.55)*.144,s*(d+.21)*.5)
+		part(roof,pos,Vector3(w+.47,.22,length),"774232","box",rot)
 		for i in range(20):
 			var offset=Vector3(0,.15,(i-9.5)*length/20).rotated(Vector3.RIGHT,pitch)
-			part(roof,pos+offset,Vector3(w+1,.063,length/20-.008),["984931","a24f36","9f4b2f"][i%3],"box",rot)
+			part(roof,pos+offset,Vector3(w+.47,.063,length/20-.008),["984931","a24f36","9f4b2f"][i%3],"box",rot)
 		for i in range(16):
-			var offset=Vector3((i-7.5)*(w+.86)/16,.21,0).rotated(Vector3.RIGHT,pitch)
+			var offset=Vector3((i-7.5)*(w+.4)/16,.21,0).rotated(Vector3.RIGHT,pitch)
 			part(roof,pos+offset,Vector3(.06,.046,length),"6d3727","box",rot)
-		part(roof,Vector3(0,3.01,s*(d+.58)),Vector3(w+1.1,.23,.19),IRON)
+		part(roof,Vector3(0,3.01,s*(d+.22)),Vector3(w+1.1,.23,.19),IRON)
 	part(roof,Vector3(w*.3,4.76,-.7),Vector3(.92,2.3,.8),"90503b")
 	part(roof,Vector3(w*.3,5.97,-.7),Vector3(1.06,.22,.93),IRON)
 
@@ -375,6 +507,7 @@ func tree(g,x,z,h):
 		part(world_root,p,Vector3(2.6,2.65,2.57),["69803d","929343","a99b46","81963c","c48b37"][rng.randi()%5],"ball")
 
 func world(g):
+	compact=g.low
 	g.block(Vector3(0,-.22,0),Vector3(90,.44,90))
 	box(0,-.09,0,100,.15,100,"8b944e")
 	for side in [-1,1]:
@@ -392,7 +525,8 @@ func world(g):
 		for i in range(42):
 			box((i-21)*.83,.012,g.depth+4+side*.78,.76,.006,.12,"907655")
 	box(1.5,-.02,0,4,.048,82,"b69c70")
-	for i in range(3300):
+	var decor_seed=rng.state
+	for i in range(480 if g.low or g.dedicated else 3300):
 		var x=rng.randf_range(-39,39)
 		var z=rng.randf_range(-39,39)
 		if absf(x)<g.width*.5+.5 and absf(z)<g.depth+.6:continue
@@ -403,6 +537,8 @@ func world(g):
 		part(world_root,Vector3(x,-.036,z),Vector3(rng.randf_range(.3,1.7),.09,1.18),tint,"ball")
 		for j in range(4):
 			part(world_root,Vector3(x+j*.052,.1,z),Vector3(.061,.19+rng.randf()*.31,.078),tint,"tip",Vector3(0,0,j*.29-.48))
+	rng.state=decor_seed
+	rng.seed=41752
 	for i in range(90):
 		var x=rng.randf_range(-38,38)
 		var z=rng.randf_range(-38,38)
@@ -531,6 +667,10 @@ func station(g,i):
 
 func field(g):
 	var area=g.zone
+	if area==4:
+		store_scene(g)
+		return
+	if area==1:drop_model(g)
 	rng.seed=500*area+g.visits[area]
 	box(0,-.08,0,90,.14,90,["","807568","909554","9b9686"][area])
 	for s in [-1,1]:
@@ -600,6 +740,15 @@ func crates(g):
 		g.loot_bodies.append(g.block(n[0]+Vector3.UP*.38,Vector3(1.09,.76,.87),true))
 		var root=group(world_root,n[0])
 		loot_nodes.append(root)
+		if n[1]==g.PAINT:
+			for side in [-1,1]:
+				var bucket=group(root,Vector3(.237*side,.025,.13*side))
+				bucket.rotation.z=.92 if side==1 else 0.0
+				part(bucket,Vector3(0,.28,0),Vector3(.52,.56,.52),"e8dbbd","pole")
+				part(bucket,Vector3(0,.3,0),Vector3(.535,.29,.535),"cd5423" if side==1 else "256479","pole")
+				part(bucket,Vector3(0,.57,0),Vector3(.55,.059,.55),IRON,"pole")
+				part(bucket,Vector3(0,.609,0),Vector3(.45,.02,.45),"eb992b","pole")
+			continue
 		if n[1]>=4 or (g.zone==0 and loot_nodes.size()>4):
 			rubbish(root,n[1],loot_nodes.size())
 			continue
@@ -661,18 +810,24 @@ func model(g,zombie,id):
 func sync(g,dt):
 	dog_sync(g,dt)
 	var p=g.my().p
-	var show_inside=absf(p.x)<g.width*.5+.9 and p.z<g.depth+1.27
-	if g.zone==0:
-		roof.visible=not show_inside and p.z>0
-		fronts.visible=roof.visible
+	if g.zone==0:update_visibility(g,p)
+	if g.zone==1:
+		supply_crate.visible=g.air_ticks>=0
+		chute.visible=g.air_ticks>0
+		if g.air_ticks>=0:
+			var u=g.air_ticks/300.0
+			supply_crate.position=Vector3(sin(10*u)*u,10*u,0)
+			supply_crate.rotation.z=.13*sin(15*u)*u
 	var fade=smoothstep(g.DAY-20*60,g.DAY,g.sun_tick)*(1.0-smoothstep(g.CYCLE-15*60,g.CYCLE,g.sun_tick))
 	sun.light_energy=lerpf(1.19,.46,fade)
 	sun.light_color=Color("ffdda3").lerp(Color("7ba8ed"),fade)
 	env.environment.ambient_light_color=Color("dee7ff").lerp(Color("829ecd"),fade)
 	env.environment.ambient_light_energy=lerpf(.51,.28,fade)
-	for l in lamps:l.light_energy=fade*2.15
+	for l in lamps:
+		l.visible=fade>.01 and (not g.low or l.position.distance_squared_to(p)<100)
+		l.light_energy=fade*2.15
 	for i in range(loot_nodes.size()):
-		loot_nodes[i].visible=g.loot[i][3]<=0
+		loot_nodes[i].visible=g.loot[i][3]<=0 and (not g.low or p.distance_squared_to(g.loot[i][0])<260)
 		loot_nodes[i].rotation.z=g.loot[i][2]*.08
 	var seen={}
 	for mob in [false,true]:
@@ -721,12 +876,15 @@ func effect(g,s):
 		anim.tween_property(text,"position:y",1.3,1.35)
 		anim.tween_callback(n.queue_free)
 		return
-	if g.audio_pool.size()==3 and g.my().p.distance_to(s[1])<14:g.audio_pool[int(s[2])].play()
+	g.sound.play(int(s[2]),g.my().p.distance_to(s[1]))
+	if s[2] in [6,7,11]:
+		n.queue_free()
+		return
 	if s[2]==1:
 		var b=group(n,(s[0]-s[1])*.5)
 		b.look_at(s[0])
 		part(b,Vector3.ZERO,Vector3(.022,.022,s[0].distance_to(s[1])),"00ff41")
-	for j in range(5):
+	for j in range(2 if g.low else 5):
 		var bit=group(n)
 		part(bit,Vector3.ZERO,Vector3(.06,.08,.06),"ffcd69")
 		bit.create_tween().tween_property(bit,"position",Vector3(randf()-.5,randf(),randf()-.5),.136)
