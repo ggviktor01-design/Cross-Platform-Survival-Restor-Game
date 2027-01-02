@@ -1,6 +1,6 @@
 # Cross-Platform-Survival-Restor-Game
 
-## Dead Contract • 0.0.2
+## Dead Contract • 0.0.1
 
 Magyar nyelvű, késő nyári 3D-s házfelújítós túlélőjáték. Egyedül vagy legfeljebb öten játszható közös készlettel. Ez egy tesztelhető előzetes. A Fenyőrév korábbi forrása a hatarfeny-3d ágon maradt. Az új kampány külön mentést használ.
 
