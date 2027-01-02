@@ -62,6 +62,7 @@ func reset(root):
 	batch.clear()
 	loot_nodes.clear()
 	lamps.clear()
+	interiors.clear()
 	rng.seed=401
 	is_batch=true
 
@@ -137,6 +138,50 @@ func window_at(x,z):
 		box(x,1.62+.68*j,z+.12,1.67,.07,.09,CREAM)
 	box(x,.91,z+.17,1.94,.09,.28,WOOD)
 
+var interiors={}
+var canine
+var dog_legs=[]
+var muzzle
+var tail
+
+func bench(g,p):
+	var fx=p.x-g.plan.width*.24
+	if absf(fx)<1.9:fx=-1.55 if p.x==0 else signf(p.x)*2.78
+	return Vector3(fx,.55,p.z+signf(p.z)*(g.plan.depth*.5-.93))
+
+# Room visuals have independent batches. Static collisions never move during a hand-in.
+func update_room(g,i,animate=false):
+	if g.zone!=0:return
+	if interiors.has(i):
+		var old=interiors[i]
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	var saved_root=world_root
+	var saved_batch=batch
+	var mode=is_batch
+	var state=rng.state
+	rng.seed=481+g.house*19+i
+	batch={}
+	is_batch=true
+	world_root=group(saved_root)
+	interiors[i]=world_root
+	furniture(g,g.rooms[i],i)
+	flush()
+	if animate and not g.dedicated and DisplayServer.get_name()!="headless":
+		var shine=OmniLight3D.new()
+		world_root.add_child(shine)
+		shine.position=g.rooms[i]+Vector3.UP*2.7
+		shine.light_color=Color("ffdaa2")
+		shine.omni_range=6
+		shine.light_energy=3
+		var anim=shine.create_tween()
+		anim.tween_property(shine,"light_energy",0,.48)
+		anim.tween_callback(shine.queue_free)
+	world_root=saved_root
+	batch=saved_batch
+	is_batch=mode
+	rng.state=state
+
 func furniture(g,p,i):
 	var layer=g.phase(i)
 	var x=p.x
@@ -144,39 +189,53 @@ func furniture(g,p,i):
 	var w=g.plan.width
 	var d=g.plan.depth
 	var rear=z-d*.5
-	var c=["876b50","997b58","ab8e64","c2a679","d9ad7d","e1b688"][layer]
-	for k in range(16):
-		var tint=Color(c).darkened(rng.randf()*.12).to_html(false)
-		box(x,.007,z+(k-7.5)*d/16,w-.03,.025,d/16-.013,tint)
-		for j in range(4):
-			box(x-w*.5+rng.randf()*w,.022,z+(k-7.5)*d/16,.24,.005,.012,"785538")
-	# Layer changes affect fixtures and the walls as well as floors.
-	var side_x=x+(.5*w-.23 if x>0 else -.5*w+.23)
-	var units=int(10*float(g.progress[i])/(5*g.batches()))
-	for j in range(10):
-		var t=z+(j-4.5)*(d-.3)/10
-		var tint="d9ceb2" if j<units else "9c6443"
-		if absf(side_x)>g.width*.5-.5:
-			box(side_x,.59,t,.15,1.16,(d-.36)/10,tint)
-			if j>=units:box(side_x,.6,t,.16,.044,(d-.35)/10,"624937")
-	if layer==0:
-		for j in range(4):box(x-.75+j*.49,.083,z+.48,.24,.1,1.39,"68432c",Vector3(0,.35+j*.13,0))
-	if layer<2:
-		for j in range(19):
-			var q=p+Vector3(rng.randf_range(-1.6,1.6),.04,rng.randf_range(-1.65,1.62))
-			part(world_root,q,Vector3(.1+rng.randf()*.32,.05+rng.randf()*.09,.18),["704334","a19075","51443a"][j%3],"box",Vector3(0,j,0))
-	if layer>=2:
-		for j in range(2):
-			box(x-w*.36+j*.18,.07,z,.087,.07,d-.2,"ac4f23" if layer<4 else c)
+	var steps=g.batches()
+	var k=g.progress[i]
+	var fraction=clampf(float(k)/steps-4,0,1)
+	var palette=["275b66","58948c","5495a6","ac513b","536293","47715b","a26733","384b62"]
+	var accent=palette[i]
+	var side=1 if x>0 else -1
+	var sx=x+side*(w*.5-.22)
+	var strips=maxi(steps,12)
+	# Each stage sweeps across the entire floor, even at the last house.
+	for j in range(strips):
+		var t=rear+(j+.5)*d/strips
+		var stage=clampi(ceili(float(k)/steps-float(j)/strips),0,5)
+		var tint=["604738","977558","bfa57d","c89c6d","e1b77a","f1d29e"][stage]
+		if i in [1,2] and stage>=4:tint="95b6b5" if stage==4 else "d3e2d9"
+		var col=Color(tint).darkened(.035*((i+j*7)%4)).to_html(false)
+		box(x,.008,t,w-.035,.027,d/strips-.008,col)
+		for a in range(3):
+			var seam=x-w*.46+(a+.2+(j%3)*.33)*w*.31
+			box(seam,.023,t,.012,.003,d/strips-.008,"825b3f" if i not in [1,2] or stage<4 else "759e9a")
+		if stage==0:
+			box(x+sin(j*3.2)*w*.27,.069,t,.57,.084,.17,"47392e",Vector3(0,j,.03))
+			box(x+cos(j*1.6)*w*.28,.061,t,.27,.078,.24,"777168",Vector3(0,j*1.7,0))
+		if stage==1:
+			box(x+sin(j*2.6)*w*.29,.047,t,.67,.031,.11,"77543e",Vector3(0,j,0))
+		if stage==2 or stage==3:
+			for m in range(2):box(x-side*(w*.38-.13*m),.046,t,.063,.05,d/strips,"b65b32" if stage==2 else "c3c4af")
+		var wall_color=["895137","99674d","b59874","dfccaa","eae0cb","fff0ce"][stage]
+		box(sx,.58,t,.14,1.12,d/strips-.005,wall_color)
+		if stage>=3:
+			box(sx-side*.081,.28,t,.045,.53,d/strips-.009,accent)
+			box(sx-side*.093,.56,t,.055,.052,d/strips,"e6be79")
+		if stage>=4:box(sx,1.168,t,.2,.06,d/strips,"6c462e")
+	if z<0:
+		if layer<3:
+			for j in [-1,1]:box(x,1.6,-g.depth+.44,2.23,.14,.075,"896040",Vector3(0,j*.57,0))
+		else:
+			box(x,2.49,-g.depth+.43,2.79,.075,.08,"9a6332")
+			for s in [-1,1]:
+				for j in range(4):box(x+s*(1.12-.084*j),1.69,-g.depth+.41+.04*(j%2),.093,1.59,.097,accent if j%2 else "eedabd")
+				box(x+s*1.02,1.51,-g.depth+.49,.36,.076,.13,"d6a559")
 	if layer>=3:
 		box(x+w*.33,.79,rear+.6,.08,1.58,.08,"c46638")
 		box(x+w*.33,1.53,rear+.6,.43,.57,.15,IRON)
 		box(x+w*.33,1.55,rear+.693,.23,.18,.04,"32db72")
-	var fx=x-w*.24
-	var fz=rear+.93
-	if z>0:fz=z+d*.5-.9
-	if absf(fx)<1.9:fx=-1.55 if x==0 else signf(x)*2.78
-	g.block(Vector3(fx,.55,fz),Vector3(1.7,1.1,.84))
+	var bench_pos=bench(g,p)
+	var fx=bench_pos.x
+	var fz=bench_pos.z
 	if layer<4:
 		for a in [-.73,.73]:
 			for b in [-.32,.32]:box(fx+a,.43,fz+b,.095,.85,.095,IRON)
@@ -189,31 +248,55 @@ func furniture(g,p,i):
 		box(fx+.12,1.024,fz,.069,.061,.55,WOOD,Vector3(0,.39,0))
 		box(fx+.19,1.054,fz+.19,.28,.096,.12,IRON)
 	else:
-		box(fx,.39,fz,1.75,.74,.91,"376765" if i%2 else "754740")
-		box(fx,.79,fz-.38,1.78,.76,.19,"537977" if i%2 else "945f49")
-		for j in [-1,1]:
-			box(fx+j*.44,.77,fz+.04,.86,.12,.59,"ddbe87")
-		box(x,.044,z,w*.5,.02,d*.4,"954731" if i%2 else "38605b")
-		for j in [-1,1]:box(x,.058,z+j*d*.17,w*.48,.01,.055,"efbc69")
-	if layer>=4:
-		if i%3==0:
-			box(fx,.96,fz,.84,.21,.45,"406052")
-			for j in range(4):box(fx-.33+j*.23,1.12,fz,.09,.19,.18,"e2a04b")
-		if i%3==1:
-			box(fx,.93,fz,1.79,.16,.92,"dfc699")
-			box(fx,.96,fz,.75,.19,.48,"607c80")
-			box(fx,1.18,fz-.22,.06,.48,.06,IRON)
-		if i%3==2:
-			box(fx,.87,fz,1.81,.16,.84,"e8e3cc")
-			box(fx,.99,fz,.96,.16,.61,"acbdba")
-	if layer>=5:
-		var light=OmniLight3D.new()
-		light.position=Vector3(x,2,z)
-		light.light_color=Color("ffcf89")
-		light.light_energy=1.65
-		light.omni_range=5
-		world_root.add_child(light)
-		part(world_root,Vector3(fx+.5,1.2,fz),Vector3(.32,.44,.32),LIGHT,"tip")
+		var padded=i in [3,4,5]
+		box(fx,.385,fz,1.78,.74,.89,accent)
+		if padded:
+			box(fx,.93,fz-.38,1.82,.73,.19,accent)
+			for j in [-1,1]:
+				box(fx+j*.44,.79,fz+.04,.852,.17,.62,"e0ac71")
+				box(fx+j*.8,.85,fz,.2,.38,.86,accent)
+				box(fx+j*.5,1.04,fz-.19,.43,.37,.14,CREAM,Vector3(-.25,j*.13,0))
+		else:
+			box(fx,.8,fz,1.91,.145,.98,"dfc699" if i!=2 else "faf1d5")
+			for j in range(3):
+				box(fx+(j-1)*.579,.412,fz+.455,.55,.57,.04,accent)
+				box(fx+(j-1)*.579,.59,fz+.49,.2,.037,.036,"e7b96a")
+			if i in [1,2]:
+				box(fx,.891,fz,.76,.048,.52,"637e84")
+				box(fx,.918,fz,.62,.034,.38,"92cace")
+				box(fx,1.12,fz-.31,.057,.43,.061,IRON)
+				box(fx,1.32,fz-.19,.063,.06,.33,IRON)
+			else:
+				box(fx-.18,.89,fz,.84,.05,.52,"394841")
+				for j in range(4):box(fx-.42+j*.16,.93,fz,.07,.045,.37,"e2a04b")
+		if fraction>0:
+			var length=d*.41*fraction
+			var edge=z-d*.205
+			box(x,.045,edge+length*.5,w*.53,.024,length,accent)
+			for s in [-1,1]:
+				box(x+s*w*.238,.061,edge+length*.5,.062,.009,length,"f7c880")
+				box(x,.064,edge+length*(.5+.43*s),w*.48,.009,.039,"f7c880")
+			for j in range(int(10*fraction)):
+				for m in [-1,0,1]:
+					box(x+m*.53,.072,edge+.12+j*d*.039,.098,.009,.098,CREAM,Vector3(0,.78,0))
+			var light=OmniLight3D.new()
+			light.position=Vector3(x,2.45,z)
+			light.light_color=Color("ffdc9c")
+			light.light_energy=1.6*fraction
+			light.omni_range=5
+			world_root.add_child(light)
+		if fraction>=.3:
+			var pot=Vector3(fx+.63,.99,fz-.09)
+			part(world_root,pot,Vector3(.34,.32,.34),"b7683a","pole")
+			for j in range(7):
+				part(world_root,pot+Vector3(.12*sin(j*2),.25+j*.03,.1*cos(j*2)),Vector3(.24,.43,.19),"679241" if j%2 else "457345","ball",Vector3(.4*j,0,j*.61))
+		if fraction>=.7:
+			box(fx-.69,1.13,fz-.09,.06,.52,.06,IRON)
+			part(world_root,Vector3(fx-.69,1.47,fz-.09),Vector3(.46,.51,.46),"ffcd69","tip")
+		if layer==5:
+			for j in range(3):
+				box(sx-side*.13,.91,z+(j-1)*.78,.085,.48,.56,"7b5230")
+				box(sx-side*.18,.91,z+(j-1)*.78,.027,.41,.49,["eab161","9fba97","7ca9af"][j])
 
 func house_model(g):
 	var w=g.width
@@ -247,10 +330,9 @@ func house_model(g):
 		for k in range(5):box(0,.19+.29*k,d,2.56,.23,.21,WOOD,Vector3(0,0,.025*k))
 	for i in range(g.rooms.size()):
 		var p=g.rooms[i]
-		furniture(g,p,i)
+		g.block(bench(g,p),Vector3(1.7,1.1,.84))
+		update_room(g,i)
 		if p.z<0:window_at(p.x,-d+.15)
-		if p.z<0 and g.phase(i)<3:
-			for j in [-1,1]:box(p.x,1.6,-d+.44,2.23,.14,.075,"896040",Vector3(0,0,j*.57))
 	for i in range(int(w/.36)):box(-w/2+.2+.36*i,.017,0,.349,.026,2.54,"b58d60" if i%2 else "bd9463")
 	fronts=group(world_root)
 	for s in [-1,1]:
@@ -568,6 +650,7 @@ func model(g,zombie,id):
 	return root
 
 func sync(g,dt):
+	dog_sync(g,dt)
 	var p=g.my().p
 	var show_inside=absf(p.x)<g.width*.5+.9 and p.z<g.depth+1.27
 	if g.zone==0:
@@ -611,6 +694,19 @@ func sync(g,dt):
 func effect(g,s):
 	if g.dedicated or DisplayServer.get_name()=="headless":return
 	var n=group(g,s[1])
+	if s.size()>3:
+		var text=Label3D.new()
+		text.text=s[3]
+		text.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		text.font_size=42
+		text.outline_size=11
+		text.pixel_size=.009
+		text.modulate=Color("f9d577")
+		n.add_child(text)
+		var anim=n.create_tween()
+		anim.tween_property(text,"position:y",1.3,1.35)
+		anim.tween_callback(n.queue_free)
+		return
 	if g.audio_pool.size()==3 and g.my().p.distance_to(s[1])<14:g.audio_pool[int(s[2])].play()
 	if s[2]==1:
 		var b=group(n,(s[0]-s[1])*.5)
@@ -621,3 +717,49 @@ func effect(g,s):
 		part(bit,Vector3.ZERO,Vector3(.06,.08,.06),"ffcd69")
 		bit.create_tween().tween_property(bit,"position",Vector3(randf()-.5,randf(),randf()-.5),.136)
 	n.create_tween().tween_callback(n.queue_free).set_delay(.135)
+
+func dog_model(g):
+	canine=group(g)
+	var tan="b66c36"
+	var cream="e7bf86"
+	var dark="3d302a"
+	for s in [-1,1]:
+		for t in [-1,1]:
+			var leg=group(canine,Vector3(.158*s,.49,.32*t))
+			dog_legs.append(leg)
+			part(leg,Vector3(0,-.17,0),Vector3(.16,.42,.18),tan,"ball")
+			part(leg,Vector3(0,-.36,0),Vector3(.12,.22,.134),cream,"pole")
+			part(leg,Vector3(0,-.43,.045),Vector3(.152,.136,.227),dark,"ball")
+	part(canine,Vector3(0,.565,0),Vector3(.52,.56,1.15),tan,"ball")
+	part(canine,Vector3(0,.677,-.07),Vector3(.51,.42,.91),dark,"ball")
+	part(canine,Vector3(0,.662,.36),Vector3(.47,.67,.48),cream,"ball")
+	part(canine,Vector3(0,.846,.427),Vector3(.478,.104,.475),"248c88","pole")
+	part(canine,Vector3(0,.803,.659),Vector3(.097,.107,.041),"ffcd69","ball")
+	muzzle=group(canine,Vector3(0,1.013,.487))
+	part(muzzle,Vector3.ZERO,Vector3(.531,.493,.543),tan,"ball")
+	part(muzzle,Vector3(0,-.086,.242),Vector3(.32,.23,.365),cream,"ball")
+	part(muzzle,Vector3(0,-.061,.4),Vector3(.203,.134,.112),"221f21","ball")
+	for side in [-1,1]:
+		part(muzzle,Vector3(.159*side,.233,-.06),Vector3(.234,.396,.211),dark,"tip",Vector3(-.25,0,-.18*side))
+		part(muzzle,Vector3(.159*side,.228,.002),Vector3(.12,.27,.15),"bd8961","tip",Vector3(-.26,0,-.18*side))
+		part(muzzle,Vector3(.137*side,.031,.206),Vector3(.091,.091,.066),"211d19","ball")
+		part(muzzle,Vector3(.144*side,.047,.235),Vector3(.027,.027,.02),CREAM,"ball")
+	tail=group(canine,Vector3(0,.63,-.435))
+	part(tail,Vector3(0,.07,-.24),Vector3(.164,.171,.599),tan,"ball",Vector3(.35,0,0))
+	part(tail,Vector3(0,.17,-.46),Vector3(.133,.148,.217),dark,"ball",Vector3(.46,0,0))
+
+func dog_sync(g,dt):
+	if g.dog.is_empty():
+		if canine:canine.hide()
+		return
+	if not canine:dog_model(g)
+	canine.show()
+	var d=g.dog
+	canine.position=d.p
+	canine.rotation.y=lerp_angle(canine.rotation.y,d.rot,clampf(dt*17,0,1))
+	var rested=g.vitality==0 or g.fed<g.TRUST
+	canine.scale.y=.61 if rested else 1.0
+	for j in range(4):dog_legs[j].rotation.x=0 if rested else sin(d.walk)*(.62 if j in [0,3] else -.62)
+	muzzle.rotation.x=-.19+.44*sin(d.attack*9.8)
+	muzzle.position.z=.487+.24*sin(d.attack*9.8)
+	tail.rotation.y=sin(g.tick*.15)*.59
