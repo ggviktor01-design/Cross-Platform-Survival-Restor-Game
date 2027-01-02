@@ -721,7 +721,8 @@ func enemy(p:Vector3,follow:bool,source:int,hp=3):
 func clear_units():
 	clear_dog()
 	for table in [actors,enemies]:
-		for u in table.values():u.body.queue_free()
+		for u in table.values():
+			if u.has("body"):u.body.queue_free()
 		table.clear()
 	commands.clear()
 	pending_action.clear()
@@ -883,9 +884,9 @@ func player_tick(a,dt):
 	a.harvest-=dt
 	a.shot-=dt
 	var near=-1
-	var reach=2.1
+	var reach=2.1*2.1
 	for i in range(loot.size()):
-		var d=a.p.distance_to(loot[i][0])
+		var d=a.p.distance_squared_to(loot[i][0])
 		if d<reach and loot[i][3]<=0 and materials[loot[i][1]]<capacity(a) and visible_line(a.p,loot[i][0]):
 			near=i
 			reach=d
@@ -1083,7 +1084,10 @@ func host():
 	if peer.create_server(PORT,5 if dedicated else 4)!=OK:
 		lan.note="A 24567-es port foglalt."
 		return
-	if dedicated:clear_units()
+	if dedicated:
+		actors[1].body.queue_free()
+		actors.erase(1)
+		commands.erase(1)
 	multiplayer.server_relay=false
 	multiplayer.multiplayer_peer=peer
 	online=true
@@ -1414,10 +1418,54 @@ func _process(dt):
 		ui.queue_redraw()
 		elapsed_ui=0
 
+func test_pack():
+	add_player(7)
+	var guest=actors[7]
+	var mine=bag.duplicate()
+	guest.hp=41
+	guest.pick=2
+	guest.items[0]=999
+	if award(guest,0,20)!=1 or award(guest,0,1)!=0 or capacity(guest)!=1000:return false
+	guest.items[4]=34
+	guest.items[9]=16
+	guest.items[8]=2
+	guest.p=depots[2]
+	if not craft(7,2,0) or guest.gun!=1 or gun!=0:return false
+	for i in range(4):
+		if not pack_up(guest) or capacity(guest)!=1250+250*i:return false
+	if pack_up(guest) or guest.items[4]!=0 or guest.items[9]!=0:return false
+	var state=snapshot(7)
+	if state[2][0]!=1000 or state[28]!=41 or state[24]!=2 or state[19]!=1:return false
+	if state[10][1].has("hp") or snapshot()[10][7].has("items") or snapshot()[10][7].has("pick"):return false
+	if bag!=mine or capacity()!=1000:return false
+	peer_left(7)
+	route=1
+	arrive()
+	var a=actors[1]
+	a.p=DROP
+	drop_test(1)
+	drop_test(0)
+	if air_ticks!=-1:return false
+	a.p=spawn
+	drop_tick()
+	a.p=DROP
+	drop_test(0)
+	for i in range(300):drop_tick()
+	if air_ticks!=0 or bag!=mine:return false
+	drop_tick()
+	if air_ticks!=-1 or bag[KIT]!=4 or bag[3]!=mine[3]+60 or bag[8]!=12:return false
+	drop_test(0)
+	if air_ticks!=-1:return false
+	route=0
+	arrive()
+	bag=mine
+	print("PERSONAL PACK + AIRDROP PASS")
+	return true
+
 func check():
 	set_physics_process(false)
 	var a=actors[1]
-	var ok=test_sites() and test_companion()
+	var ok=test_pack() and test_sites() and test_companion()
 	if not ok:
 		printerr("SITES FAILED ", zone, " ", bag, " ", loot.size())
 		get_tree().quit(1)

@@ -162,8 +162,9 @@ func poll(dt):
 			if Time.get_ticks_msec()-peers[id].seen>8200:peers.erase(id)
 		if nickname!="":
 			var msg=packet("presence")
-			udp.set_dest_address("255.255.255.255",PORT)
-			udp.put_packet(msg)
+			if not "--net-test" in OS.get_cmdline_user_args():
+				udp.set_dest_address("255.255.255.255",PORT)
+				udp.put_packet(msg)
 			for i in range(6):
 				if udp.get_local_port()!=PORT+i:
 					udp.set_dest_address("127.0.0.1",PORT+i)

@@ -1,6 +1,7 @@
 extends RefCounted
 var world_root
 var batch = {}
+var compact=false
 var mat_cache = {}
 var geo = {}
 var loot_nodes=[]
@@ -71,9 +72,12 @@ func material(tint):
 	if not mat_cache.has(tint):
 		var m=StandardMaterial3D.new()
 		m.roughness=.83
-		if tint=="batch":
+		if tint in ["batch","compact"]:
 			m.vertex_color_use_as_albedo=true
 			m.vertex_color_is_srgb=true
+			if tint=="compact":
+				mat_cache[tint]=m
+				return m
 			m.uv1_triplanar=true
 			m.uv1_world_triplanar=true
 			m.uv1_scale=Vector3.ONE*.32
@@ -96,8 +100,11 @@ func part(parent,pos,size,c,shape="box",rot=Vector3.ZERO):
 	var scale=size if shape=="box" else size*Vector3(1,.5,1)
 	var tr=Transform3D(Basis.from_euler(rot).scaled_local(scale),pos)
 	if is_batch and parent==world_root:
-		if not batch.has(shape):batch[shape]=[]
-		batch[shape].append([tr,Color(c).srgb_to_linear()])
+		# Separate distant scenery so the renderer can cull whole blocks.
+		var cell=Vector2i(floori((pos.x+8)/16),floori((pos.z+8)/16)) if compact else Vector2i.ZERO
+		var key=[shape,cell]
+		if not batch.has(key):batch[key]=[]
+		batch[key].append([tr,Color(c).srgb_to_linear()])
 		return
 	var n=MeshInstance3D.new()
 	n.mesh=geo[shape]
@@ -111,13 +118,13 @@ func flush():
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.use_colors=true
-		mm.mesh=geo[key]
+		mm.mesh=geo[key[0]]
 		mm.instance_count=batch[key].size()
 		for i in range(mm.instance_count):
 			mm.set_instance_transform(i,batch[key][i][0])
 			mm.set_instance_color(i,batch[key][i][1])
 		inst.multimesh=mm
-		inst.material_override=material("batch")
+		inst.material_override=material("compact" if compact else "batch")
 		world_root.add_child(inst)
 	batch.clear()
 	is_batch=false
@@ -500,6 +507,7 @@ func tree(g,x,z,h):
 		part(world_root,p,Vector3(2.6,2.65,2.57),["69803d","929343","a99b46","81963c","c48b37"][rng.randi()%5],"ball")
 
 func world(g):
+	compact=g.low
 	g.block(Vector3(0,-.22,0),Vector3(90,.44,90))
 	box(0,-.09,0,100,.15,100,"8b944e")
 	for side in [-1,1]:

@@ -42,6 +42,8 @@ jobs:
           timeout 70 godot --headless -- --check 2>&1 | tee /tmp/check.log
           grep -q 'CONTRACT PASS' /tmp/check.log
           ! grep -E 'SCRIPT ERROR|ERROR:' /tmp/check.log
+      - name: Check separate LAN profiles, invitation and reconnect
+        run: bash tests/lan.sh
       - name: Capture game
         run: |
           mkdir -p /tmp/photos
