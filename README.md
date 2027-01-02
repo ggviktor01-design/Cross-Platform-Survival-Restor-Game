@@ -1,12 +1,12 @@
 # Cross-Platform-Survival-Restor-Game
 
-## Dead Contract • 0.0.3 • Éjszakai műszak
+## Dead Contract • 0.0.3 • Hűséges társ
 
 Magyar nyelvű, késő nyári 3D-s házfelújítós túlélőjáték. Egyedül vagy legfeljebb öten játszható közös készlettel. Ez egy tesztelhető előzetes. A Fenyőrév korábbi forrása a hatarfeny-3d ágon maradt. Az új kampány külön mentést használ.
 
 ### Indítás
 
-A [0.0.3 kiadásban](https://github.com/ggviktor01-design/Cross-Platform-Survival-Restor-Game/releases/tag/0.0.3) az AMD64 a 64 bites Intel és AMD számítógépekhez való, az ARM64 a 64 bites ARM Linuxhoz. Mindkét Linux-csomag önálló AppImage. A letöltés helyén a megfelelő parancsot futtasd.
+A [0.0.3 kiadásban](https://github.com/ggviktor01-design/Cross-Platform-Survival-Restor-Game/releases/tag/v0.0.3) az AMD64 a 64 bites Intel és AMD számítógépekhez való, az ARM64 a 64 bites ARM Linuxhoz. Mindkét Linux-csomag önálló AppImage. A letöltés helyén a megfelelő parancsot futtasd.
 
 ```bash
 chmod +x DeadContract-AMD64.AppImage
@@ -30,15 +30,25 @@ A DeadContract.apk az Android arm64-v8a változat. Az előzeteshez ideiglenes al
 - A nappal 15, az éjszaka 5 perc aktív játékidő. A visszaszámlálót fent találod. Zombik csak sötétedéskor és éjszaka jelennek meg. A zaj újabb hullámokat vonzhat. Napkeltekor minden zombi eltűnik.
 - A karakter a látható ellenségre automatikusan lő. Lőszer nélkül közelharcra vált. A bejáratnál 3 fáért barikád építhető, amit mindkét oldalról elbonthatsz. A szobák közepén és a bejáratnál más a művelet. Mindig a jobb alsó feliratot nézd.
 - Minden szobában öt munkafázis van. Ha nincs aktív támadás, a ház előtti indulóponton add át az ingatlant. A megmaradt készlet veled marad.
-- A normál kampány házanként nagyjából 1660 részfeladatot oszt el a szobák között. A 30 óra házanként becslés, amit az utazások, az anyagfelhasználás és a játékosok száma módosít. Nincs kötelezően kivárandó építési idő. A gyors próba szobánként öt építéssel teljesíthető. A menüben a kétszer megerősített módváltás felülírja a helyi kampányt.
+- Minden anyagbeadás után változik a szoba. Fokozatosan eltűnik a törmelék, megújul a padló és a fal, végül bekerülnek a bútorok, textilek és fények. Az első ház 120, a tizedik 1640 beadást igényel. A játékidőt a gyűjtés, a fejlesztések és a csapat mérete is befolyásolja. Nincs kötelezően kivárandó építési idő. A gyors próba szobánként öt építéssel teljesíthető. A menüben a kétszer megerősített módváltás felülírja a helyi kampányt.
 
 | Művelet | Billentyű | Érintés | Kontroller |
 |---|---|---|---|
 | Mozgás | WASD | bal kar | bal analóg kar vagy iránygombok |
 | Építés, autó, műhely, átadás | E | jobb alsó gomb | A / alsó akciógomb |
+| Medkit | H | Medkit | X |
+| Kutya etetése a közelében | F | Etetés / Gyógyítás | B |
 | Készlet | I | Készlet gomb | Y |
 | Menü | Esc | II | Start |
 | Gazda indítása | menüből | menüből | X a menüben |
+
+### Éjszakai zsákmány és társ
+
+A zombik legyőzésekor a zsákmány automatikusan a csapat közös készletébe kerül. Az esélyek 70% 2–5 rothadt húsra, 20% egy medkitre és 10% 12 lőszerre. A medkit 40 életpontot gyógyít a használóján, legfeljebb 100-ig. Teljes életerőnél megmarad.
+
+A második háztól az udvaron, az indulási pont mellett vár a kutya. Már az első háznál elkezdhetsz húst gyűjteni. Lépj a kutya mellé és etesd meg. Az 50 húst több részletben is átadhatod. Ezután a kutya követi a csapat egyik tagját, együtt utazik veletek és megharapja a közeli zombikat. A társ közös, az etetés és az életerő mentődik.
+
+Ha a kutya 1%-ra sérül, pihen, amíg nem eteted. Innen 270 hús kell a teljes felépüléséhez. Az etetés annyit használ fel a készletből, amennyi éppen szükséges és rendelkezésre áll. A többlet megmarad. A Készlet panel megmutatja, hány adag hiányzik.
 
 ### Utazás
 
@@ -56,7 +66,7 @@ Minden új kiutazáskor 12 gyűjtőpont vár. A mentés betöltése nem számít
 
 A térképen számozott műhelyekben a munka azonnal elkészül. A közös készletet a receptek mellett találod.
 
-1. **Gépműhely** – A szalagfűrész ára 1 motor, 4 vas és 2 gumi. A körfűrészhez 1 motor, 5 vas és 2 műanyag kell.
+1. **Gépműhely** – A csákány öt szintje egyenként az alaphozam 40%-ával növeli a kitermelt anyagot, felfelé kerekítve. A maximális hozam háromszoros. Ez a bónusz a lőszerre és a zombik zsákmányára nem vonatkozik. A szalagfűrész ára 1 motor, 4 vas és 2 gumi. A körfűrészhez 1 motor, 5 vas és 2 műanyag kell.
 2. **Asztalosműhely** – Bármelyik fűrésszel 3 hulladékfából és 1 ragasztóból 2 pozdorjalapot készíthetsz. A fűrész megmarad. Két lap 6 épületfára váltható.
 3. **Fegyverműhely** – Öt szintig növelhető a lőfegyver és a közelharc sebzése és hatótávja. Lőszert is itt készíthetsz.
 4. **Szerelőműhely** – A begyűjtött alapanyagokból gépészeti elemek, burkolat és ragasztó készülhetnek.
@@ -72,7 +82,7 @@ A Linux-fájl külön szerverként is indítható. Ekkor öt kliens fér el.
 ./DeadContract-ARM64.AppImage -- --join 192.168.1.25
 ```
 
-A mentés a gazdánál a Godot felhasználói mappájában, a save_campaign.json fájlban van. Linuxon alapértelmezés szerint a ~/.local/share/godot/app_userdata/Dead Contract/ mappában találod. Betöltéskor a csapat a mentett helyszínen, az autó mellett indul. A 0.0.2-es mentésből a felújítás, a készlet és a még üres kezdőládák átkerülnek. A régi verzió a már újratöltött ládák történetét nem tárolta. A kliensek saját kampányát a közös játék nem írja felül.
+A mentés a gazdánál a Godot felhasználói mappájában, a save_campaign.json fájlban van. Linuxon alapértelmezés szerint a ~/.local/share/godot/app_userdata/Dead Contract/ mappában találod. Betöltéskor a csapat a mentett helyszínen, az autó mellett indul. A korábbi mentésből a felújítás, a készlet és a még üres kezdőládák átkerülnek. Az új munkamennyiséghez a játék szobánként arányosan, felfelé kerekítve igazítja az eddigi eredményt. A korábbi változattal való közös játékhoz minden résztvevő frissítsen. A kliensek saját kampányát a közös játék nem írja felül.
 
 ### Fejlesztés
 
@@ -88,6 +98,6 @@ A Linux-csomagoláshoz a `squashfs-tools`, a `file` és a `curl` szükséges. A 
 
 A buildhez szükséges exportmintákat, Android SDK és JDK beállításokat a .github/workflows/contract.yml mutatja. Helyben a Godot Android exporthoz aláírókulcsot is be kell állítani. A saját tartós aláíráshoz használható a DC_KEY és DC_PASSWORD GitHub-titok. A kulcs aliasa contract. Titkos kulcsot ne tegyél a forrásfájlok közé.
 
-A teszt a mozgást, a szimulált kétujjas irányítást és kontrollergombot, a mentés visszatöltését, a falat, ajtót, építést, az anyaglevonást, az utazást, az újratöltést, a nappal és éjszaka határát, a barkácsolást és a tíz gyorsított átadást ellenőrzi. Az APK-nál az architektúra és az aláírás ellenőrzése történik. A fizikai készülékeken való játékteszt külön feladat.
+A teszt a mozgást, a szimulált kétujjas irányítást és kontrollergombot, a mentés visszatöltését, a falat, ajtót, építést, az anyaglevonást, az utazást, az újratöltést, a nappal és éjszaka határát, a csákányt, a medkitet, a kutya etetését, harcát és gyógyulását, a barkácsolást és a tíz gyorsított átadást ellenőrzi. Az APK-nál az architektúra és az aláírás ellenőrzése történik. A fizikai készülékeken való játékteszt külön feladat.
 
 Godot Engine – Copyright (c) Godot Engine contributors, MIT. [Licenc és harmadik felek](https://godotengine.org/license/).

@@ -14,6 +14,8 @@ const JOY=Vector2(122,520)
 const BUILD=Rect2(1022,524,228,76)
 var font=SystemFont.new()
 
+const MED=Rect2(1022,447,228,61)
+const FEED=Rect2(1022,372,228,61)
 var menu=-2
 var selection=0
 var ignore_until=-1
@@ -109,8 +111,8 @@ func dialog():
 		panel(Rect2(831,174,291,389),Color("15241e"))
 		label(853,207,"KÖZÖS KÉSZLET",GREEN,17)
 		for j in range(g.bag.size()):
-			label(855,240+j*29,g.MATERIALS[j],PALE,17,185)
-			label(1042,240+j*29,g.bag[j],Color.WHITE,17,78)
+			label(855,234+j*26,g.MATERIALS[j],PALE,17,185)
+			label(1042,234+j*26,g.bag[j],Color.WHITE,17,78)
 	if menu==4:
 		label(160,220,"FELSZERELÉS",GREEN,20)
 		for j in range(2):
@@ -118,7 +120,12 @@ func dialog():
 			label(511,272+j*47,"Elkészült" if g.machines[j] else "Hiányzik",GREEN if g.machines[j] else ORANGE,20)
 		label(161,385,"Lőfegyver    %d / 5"%g.gun,PALE,20)
 		label(161,432,"Közelharc    %d / 5"%g.melee,PALE,20)
-		label(161,524,"Felszerelést a főház körüli műhelyekben készíthetsz.",PALE,17,640)
+		label(161,481,"Csákány      %d / 5"%g.pick,PALE,20)
+		var dog_line="Kutya  •  a második háztól etethető"
+		if g.house>=1:
+			dog_line="Kutya  •  %d/50 hús"%g.fed if g.fed<50 else "Kutya  %d%%  •  a teljes gyógyuláshoz %d hús kell"%[g.dog_percent(),g.HEALTH-g.vitality]
+		label(161,532,dog_line,GREEN,17,645)
+		label(161,603,"H / X   Medkit     •     A kutya mellett F / B   Etetés",PALE,16,930)
 		return
 	var rows=options()
 	for i in range(rows.size()):
@@ -142,7 +149,7 @@ func dialog():
 			label(x+440,y+38,status,GREEN if can else ORANGE,18,170,true)
 	var note="A csapat együtt utazik  •  A külső helyek új látogatáskor feltöltődnek."
 	if menu!=-1:
-		note=["A gépek tartósak, az asztalosműhelyben használhatók.","A pozdorjalaphoz szalagfűrész vagy körfűrész kell.","Szintenként nő a sebzés és a hatótáv. A fejlesztés az egész csapaté.","A pozdorjalapból burkolat, a műanyagból ragasztó készülhet."][menu]
+		note=["Csákány  •  szintenként +40% anyag. A fűrészek az asztalosműhelyhez kellenek.","A pozdorjalaphoz szalagfűrész vagy körfűrész kell.","Szintenként nő a sebzés és a hatótáv. A fejlesztés az egész csapaté.","A pozdorjalapból burkolat, a műanyagból ragasztó készülhet."][menu]
 	label(159,588,note,PALE,17,955)
 	label(159,628,"W / S   •   D-pad   •   E / A  választás   •   Esc / B  vissza",GREEN,16,955)
 
@@ -201,6 +208,16 @@ func _input(e):
 	if game.loading:return
 	var inventory=(e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_I) or (e is InputEventJoypadButton and e.pressed and e.button_index==JOY_BUTTON_Y)
 	var tap=(e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and e.device!=-1)
+	if menu in [-2,4] and not game.paused and not game.loading:
+		var key=e.keycode if e is InputEventKey and e.pressed and not e.echo else -1
+		var pad=e.button_index if e is InputEventJoypadButton and e.pressed else -1
+		var med=key==KEY_H or pad==JOY_BUTTON_X or (tap and menu==-2 and MED.has_point(e.position))
+		var feed=key==KEY_F or (pad==JOY_BUTTON_B and menu==-2) or (tap and menu==-2 and FEED.has_point(e.position))
+		if med or feed:
+			var mode=0 if med else 1
+			if game.server:game.choose(-3,mode,game.transit)
+			else:game.choose.rpc_id(1,-3,mode,game.transit)
+			return
 	if menu==4:
 		if inventory or (tap and EXIT.has_point(e.position)) or (e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE) or (e is InputEventJoypadButton and e.pressed and e.button_index in [JOY_BUTTON_B,JOY_BUTTON_START]):close_panel()
 		return
@@ -296,6 +313,15 @@ func _draw():
 	draw_rect(Rect2(1111,92,120,7),Color("38523a"))
 	draw_rect(Rect2(1111,92,g.noise*1.2,7),ORANGE)
 	label(1110,130,"ÜLDÖZŐ  "+str(g.count_follow()),ORANGE,16)
+	var pad=Input.get_connected_joypads().size()>0
+	if g.bag[g.KIT]>0 or a.hp<100:
+		button(MED,("X  " if pad else "H  ")+"Medkit  ×%d"%g.bag[g.KIT],a.hp<100 and g.bag[g.KIT]>0)
+	if g.house>=1:
+		var status="Kutya  %d/50  •  Hús %d"%[g.fed,g.bag[g.MEAT]] if g.fed<50 else "Kutya  %d%%  •  Hús %d"%[g.dog_percent(),g.bag[g.MEAT]]
+		panel(Rect2(20,133,310,46))
+		label(33,162,status,PALE,16,289)
+		if g.close_to_dog(p) and (g.fed<50 or g.vitality<g.HEALTH):
+			button(FEED,("B  " if pad else "F  ")+("Etetés" if g.fed<50 else "Gyógyítás"),g.bag[g.MEAT]>0)
 	var task=g.task(p)
 	var guide="Lépj be egy szobába a felújításhoz"
 	if p.z>g.depth:guide="A főbejárat északra van • lépj be a szobákba"
