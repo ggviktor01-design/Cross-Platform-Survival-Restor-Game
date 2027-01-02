@@ -1,0 +1,54 @@
+name: Verify archives
+on:
+  workflow_dispatch:
+  push:
+    branches: [facades-004]
+    paths: ['.github/workflows/archives.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: AMD64
+            runner: ubuntu-24.04
+          - arch: ARM64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      cpu: ${{ matrix.arch }}
+    steps:
+      - name: Fetch and verify exact archived AppImages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for tag in 0.0.1 0.0.2 v0.0.3; do
+            gh release download "$tag" -D "$tag" -p "DeadContract-$cpu.AppImage"
+          done
+          cat <<'HASHES' | grep -- "-$cpu.AppImage" | sha256sum -c -
+          40f0c64fa6363338a9737f7970a8be3c58a73a12945ad699ac778590c6669172  v0.0.3/DeadContract-AMD64.AppImage
+          2d3bbaee7357d7380904235535b2f9ba411ee6e346ded6b30c23e8da0b2e50f0  v0.0.3/DeadContract-ARM64.AppImage
+          76383f0d8965fe822b2383beb6dacdc191dc85e8fd86a3beae69df92c9fb65d2  0.0.2/DeadContract-AMD64.AppImage
+          1b200285bc1e8f44cb5a35f37b98e7e4f304e0a6c2472450ed282d382271179e  0.0.2/DeadContract-ARM64.AppImage
+          c124ccd4ee30ff9e77baa1c2a3d90bd0a91eb294df96a9d75a657ee9f8655326  0.0.1/DeadContract-AMD64.AppImage
+          9b37f639da1e565bc1a76160b8d4301c8f5e5389f764a3ab922c579e7a80f3a2  0.0.1/DeadContract-ARM64.AppImage
+          HASHES
+      - name: Run each game from an isolated directory
+        run: |
+          set -euo pipefail
+          for tag in 0.0.1 0.0.2 v0.0.3; do
+            (
+              cd "$tag"
+              f=./DeadContract-$cpu.AppImage
+              chmod +x "$f"
+              export XDG_DATA_HOME="$RUNNER_TEMP/test/$tag"
+              timeout 100 "$f" --appimage-extract-and-run --headless -- --check 2>&1 | tee /tmp/check
+              grep 'CONTRACT PASS' /tmp/check
+              if grep -Eq 'SCRIPT ERROR|ERROR:' /tmp/check; then exit 1; fi
+              echo "Standalone OK $tag $cpu"
+            )
+          done
