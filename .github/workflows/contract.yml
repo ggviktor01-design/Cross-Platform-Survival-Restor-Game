@@ -1,7 +1,7 @@
 name: Dead Contract
 on:
   push:
-    branches: [main, dead-contract-dev]
+    branches: [main, dead-contract-dev, workshop-003]
     paths: ['project.godot', 'scripts/**', 'data/**', 'Main.tscn', 'export_presets.cfg', '.github/workflows/contract.yml']
   workflow_dispatch:
 permissions:
@@ -45,7 +45,7 @@ jobs:
       - name: Capture game
         run: |
           mkdir -p /tmp/photos
-          timeout 100 xvfb-run -a godot --audio-driver Dummy -- --photos
+          timeout 160 xvfb-run -a godot --audio-driver Dummy -- --photos
       - uses: actions/upload-artifact@v4
         with:
           name: scenes
@@ -119,5 +119,5 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view 0.0.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Release already exists"; exit 0; fi
-          gh release create 0.0.2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Dead Contract 0.0.2 • Játszható előzetes" --notes "Android ARM64 és Linux AMD64/ARM64 AppImage. Linuxon adj végrehajtási jogot az állományra. Az APK tesztaláírással készült. A játékidő hangolása folyamatban van." DeadContract.apk DeadContract-AMD64.AppImage DeadContract-ARM64.AppImage
+          if gh release view 0.0.3 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Release already exists"; exit 0; fi
+          gh release create 0.0.3 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Dead Contract 0.0.3 • Éjszakai műszak" --notes "15 perc nappal, 5 perc éjszaka. Az autóval három külső helyszínre utazhatsz. A főház körüli szemét végleg eltűnik, a külső készletek minden új látogatáskor feltöltődnek. Négy műhely és azonnali fejlesztések. Linuxon chmod +x szükséges. Az APK tesztkulccsal készült, a korábbi APK helyére újratelepítés kellhet. Eltávolításkor a helyi mentés elveszhet." DeadContract.apk DeadContract-AMD64.AppImage DeadContract-ARM64.AppImage

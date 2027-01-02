@@ -4,6 +4,9 @@ var batch = {}
 var mat_cache = {}
 var geo = {}
 var loot_nodes=[]
+var sun
+var env
+var lamps=[]
 var roof
 var fronts
 var rng=RandomNumberGenerator.new()
@@ -27,7 +30,7 @@ func setup(g):
 			image.set_pixel(x,y,Color(value,value,value))
 	image.generate_mipmaps()
 	surface_texture=ImageTexture.create_from_image(image)
-	var env=WorldEnvironment.new()
+	env=WorldEnvironment.new()
 	env.environment=Environment.new()
 	env.environment.background_mode=Environment.BG_COLOR
 	env.environment.background_color=Color("dfb988")
@@ -35,7 +38,7 @@ func setup(g):
 	env.environment.ambient_light_color=Color("dee7ff")
 	env.environment.ambient_light_energy=.51
 	g.add_child(env)
-	var sun=DirectionalLight3D.new()
+	sun=DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-46,-48,0)
 	sun.light_color=Color("ffdda3")
 	sun.light_energy=1.19
@@ -58,6 +61,7 @@ func reset(root):
 	world_root=root
 	batch.clear()
 	loot_nodes.clear()
+	lamps.clear()
 	rng.seed=401
 	is_batch=true
 
@@ -293,6 +297,9 @@ func world(g):
 	for side in [-1,1]:
 		g.block(Vector3(40*side,1,0),Vector3(.5,3,80))
 		g.block(Vector3(0,1,40*side),Vector3(80,3,.5))
+	if g.zone>0:
+		field(g)
+		return
 	box(0,-.018,g.depth+4,84,.05,4.38,"b18e67")
 	for i in range(240):
 		var x=rng.randf_range(-32,32)
@@ -316,7 +323,7 @@ func world(g):
 	for i in range(90):
 		var x=rng.randf_range(-38,38)
 		var z=rng.randf_range(-38,38)
-		if absf(x)<g.width*.5+3 and absf(z)<g.depth+6:continue
+		if absf(x)<g.width*.5+14.5 and absf(z)<g.depth+14.5:continue
 		if g.depot_at(Vector3(x,0,z))==-1 and absf(z-g.depth-4)>2.6:tree(g,x,z,rng.randf_range(3.2,6))
 	for s in [-1,1]:
 		tree(g,s*(g.width*.5+1.85),g.depth+.45,4.5)
@@ -325,18 +332,9 @@ func world(g):
 			box(x,.59,g.depth+2,.25,1.19,.12,"c09662")
 			box(x,.78,g.depth+2.07,.08,.08,.05,IRON)
 		g.block(Vector3(s*(g.width*.5+2.5),.6,g.depth+2),Vector3(2.7,1.3,.16))
-	for i in range(4):
-		var a=g.depots[i]
-		var col=["be6523","4d7475","9b4435","55634e"][i]
-		box(a.x,-.012,a.z,10,.065,9,"827e71")
-		wall(g,a.x,a.z-3.6,9,.2,2.7,col)
-		for k in range(28):box(a.x-4.23+k*.31,1.38,a.z-3.45,.081,2.55,.12,"554536")
-		for s in [-1,1]:
-			wall(g,a.x+s*4.4,a.z,.2,7.3,1.03,col)
-			for k in range(4):box(a.x+s*4.39,.25+k*.25,a.z+3.46,.32,.21,.33,IRON if k%2 else "efab39")
-		box(a.x,2.9,a.z-3.62,9.44,.18,1.52,IRON)
-		box(a.x,1.36,a.z-3.31,2.6,2.12,.17,"3a3831" if g.gates[i] else "642721")
-		box(a.x,2.35,a.z-3.17,1.77,.14,.12,"00ff41" if g.gates[i] else "fb6321")
+	for i in range(4):station(g,i)
+	vehicle(g,g.car,"2b8894")
+	for side in [-1,1]:lamp(g.entry+Vector3(side*1.41,2.1,.48))
 	house_model(g)
 	for side in [-1,1]:
 		for i in range(27):
@@ -368,11 +366,159 @@ func world(g):
 		g.block(Vector3(side*2.52,.47,z-.27),Vector3(1.86,.94,.54))
 	for i in range(5):box(0,.015,g.depth+.33+i*.55,1.87,.024,.52,"968775" if i%2 else "ac9985")
 	flush()
+	crates(g)
+
+func wheel(p,r,rot=Vector3(PI/2,0,0)):
+	part(world_root,p,Vector3(r,.25,r),"242929","pole",rot)
+	for s in [-1,1]:
+		var d=Basis.from_euler(rot)*Vector3.UP*.13*s
+		part(world_root,p+d,Vector3(r*.61,.035,r*.61),"98a1a1","pole",rot)
+		part(world_root,p+d*1.14,Vector3(r*.27,.043,r*.27),IRON,"pole",rot)
+
+func vehicle(g,p,paint,damaged=false):
+	var x=p.x
+	var z=p.z
+	g.block(p+Vector3.UP*.73,Vector3(4.38,1.46,1.98))
+	box(x,.49,z,4.4,.37,1.91,IRON)
+	box(x,.81,z,4.31,.53,1.94,paint)
+	box(x+1.52,1.1,z,1.1,.14,1.8,"723e2a" if damaged else paint)
+	box(x-.32,1.35,z,2.52,.62,1.78,"284451")
+	box(x-.32,1.72,z,2.57,.14,1.9,paint)
+	box(x+1.04,1.36,z,.09,.75,1.76,"58818b",Vector3(0,0,.4))
+	for s in [-1,1]:
+		box(x+2.18,.52,z+s*.55,.16,.22,.85,"8c948c")
+		box(x+2.17,.92,z+s*.68,.1,.24,.42,CREAM)
+		box(x-2.16,.83,z+s*.68,.06,.36,.33,"a52216")
+		for i in [-1.52,-.65,.17,.88]:box(x+i,1.37,z+.91*s,.077,.59,.071,paint)
+		for j in [-1.36,1.37]:wheel(Vector3(x+j,.43,z+.95*s),.86)
+		for j in [-1.35,-.43,.34]:box(x+j,.96,z+.98*s,.21,.057,.046,IRON)
+		box(x+.74,1.2,z+1.04*s,.16,.18,.27,IRON)
+		box(x-.32,1.84,z+s*.72,2.2,.085,.081,IRON)
+	for i in range(4):box(x+2.17,.72+i*.065,z,.09,.04,.79,IRON)
+	for i in [-1,1]:box(x+i*.79-.32,1.89,z,.093,.083,1.63,IRON)
+	if not damaged:
+		box(x-.8,2.07,z,.92,.35,1.36,"825638")
+		for s in [-1,1]:box(x-.8,2.08,z+.45*s,.94,.39,.081,"e8ae43")
+
+func lamp(p):
+	var l=OmniLight3D.new()
+	world_root.add_child(l)
+	l.position=p
+	l.light_color=Color("ffb760")
+	l.omni_range=7
+	lamps.append(l)
+	part(world_root,p,Vector3(.32,.23,.32),"ffcd69","ball")
+
+func station(g,i):
+	var a=g.depots[i]
+	var x=a.x
+	var z=a.z
+	var col=["b6532d","b08947","365269","487a62"][i]
+	box(x,.01,z,6.6,.062,4.5,"8c8370")
+	wall(g,x,z-2.2,6.55,.18,2.45,col)
+	for j in range(23):box(x-3.1+j*.28,1.24,z-2.09,.07,2.36,.1,"594337")
+	box(x,2.55,z-2.06,6.97,.2,1.15,IRON)
+	for side in [-1,1]:
+		box(x+side*3.16,1.17,z-1.42,.19,2.43,.2,WOOD)
+		for j in range(4):box(x+side*1.89,.16+j*.21,z-1.09,.2,.17,.73,IRON)
+	box(x,.92,z-1.09,4.17,.16,1,WOOD)
+	g.block(Vector3(x,.52,z-1.09),Vector3(4.24,1.04,1.02))
+	for j in range(6):
+		box(x-1.8+j*.66,1.67,z-1.96,.07,.45,.08,"e3ac43")
+		box(x-1.8+j*.66,1.89,z-1.96,.35,.12,.1,IRON)
+	lamp(Vector3(x,2.25,z-1.44))
+	if i<2:
+		for j in range(3):box(x-1.21,1.08+j*.11,z-1.08,1.38,.096,.76,LIGHT)
+		if i==1 or g.machines[0]:
+			box(x+.96,1.58,z-1.24,.19,1.19,.41,col)
+			for y in [1.23,2.03]:wheel(Vector3(x+.67,y,z-1.04),.46)
+			box(x+.46,1.62,z-1.02,.04,.79,.055,IRON)
+			box(x+.65,1.48,z-1.05,1.1,.071,.66,"919998")
+		if g.machines[1]:wheel(Vector3(x,1.14,z-.98),.59)
+	else:
+		for j in range(3):
+			box(x-1.5+j*.7,1.24,z-1.07,.6,.48,.65,col)
+			box(x-1.5+j*.7,1.49,z-1.07,.62,.06,.69,IRON)
+		if i==2:
+			box(x+1,1.12,z-1.1,1.32,.19,.2,IRON)
+			box(x+.48,1.12,z-.98,.53,.2,.34,WOOD)
+		else:
+			wheel(Vector3(x+1.05,1.28,z-1.15),.62)
+	for j in range(8):box(x-2.8+j*.79,.058,z+1.85,.49,.024,.15,"f3b344")
+
+func field(g):
+	var area=g.zone
+	rng.seed=500*area+g.visits[area]
+	box(0,-.08,0,90,.14,90,["","807568","909554","9b9686"][area])
+	for s in [-1,1]:
+		for i in range(13):
+			tree(g,s*rng.randf_range(19,24),i*3-18,rng.randf_range(3.5,6.2))
+		for j in range(10):tree(g,j*3.9-18,s*18,5)
+		for i in range(2):
+			var x=s*11.5
+			var z=i*8-5.8
+			if area==1:
+				vehicle(g,Vector3(x,0,z),"9b492d" if i else "58635c",true)
+				for k in range(4):wheel(Vector3(x+.65,.14+k*.26,z+1.84),.97,Vector3.ZERO)
+			elif area==2:
+				for k in range(9):
+					part(world_root,Vector3(x,.38+floor(k/3.0)*.68,z+(k%3)*.74),Vector3(.7,5,.7),WOOD,"pole",Vector3(0,0,PI/2))
+				g.block(Vector3(x,1,z+.74),Vector3(5,2,2.2))
+			else:
+				for k in range(28):
+					box(x+k%4-.95,.17+floor(k/4.0)*.34,z,.96,.32,1.49,"b45b35" if k%3 else "c57646")
+				g.block(Vector3(x+.55,1.19,z),Vector3(4,2.38,1.5))
+	for i in range(3):
+		var x=i*6.4-6.4
+		var c=["","9a442c","645636","447586"][area]
+		wall(g,x,-11,6.2,2.5,2.6,c)
+		for k in range(20):box(x-2.85+k*.3,1.32,-9.69,.085,2.49,.1,IRON)
+		box(x,2.73,-11,6.37,.19,2.84,"514d40")
+		lamp(Vector3(x,2.46,-9.35))
+	for i in range(190):
+		var x=rng.randf_range(-15,15)
+		var z=rng.randf_range(-13,14)
+		box(x,.005,z,rng.randf_range(.1,.73),.026,.17,"6e624d",Vector3(0,x,0))
+	for j in range(14):box(j*1.22-7.9,.017,6.1,.73,.027,.1,"e6b153")
+	vehicle(g,g.car,"2b8894")
+	lamp(g.car+Vector3(2.6,1,0))
+	flush()
+	crates(g)
+
+func rubbish(root,kind,i):
+	var tint=["bd9d65","758583","b67c5a","414f38","528ca2","997044","edcd78","62767c","a5502b","222628","ab8452"][kind]
+	if kind in [0,5]:
+		for j in range(6):
+			part(root,Vector3(0,.1+.13*j,0),Vector3(1.34-j*.07,.117,.37),WOOD if j%2 else LIGHT,"box",Vector3(.05,j*.5+i,0))
+	elif kind==9:
+		for j in range(2):
+			part(root,Vector3(.1*j,.16+j*.27,0),Vector3(.93,.26,.93),"262626","pole")
+			part(root,Vector3(.1*j,.17+j*.27,0),Vector3(.54,.27,.54),"141719","pole")
+	elif kind in [1,7,8]:
+		for j in range(4):
+			part(root,Vector3(.1*j-.24,.12+.17*j,0),Vector3(.95,.25,.49),IRON if j%2 else tint,"box",Vector3(0,j,-.21))
+		part(root,Vector3(.34,.52,.24),Vector3(.45,.44,.45),tint,"pole",Vector3(1.43,0,.2))
+	elif kind==4:
+		for j in range(3):
+			var a=Vector3(.3*j-.28,.26,j*.21-.18)
+			part(root,a,Vector3(.61,.74,.58),["283336","465252","267784"][j],"ball")
+			part(root,a+Vector3.UP*.39,Vector3(.18,.16,.19),"1d2426","tip")
+	else:
+		part(root,Vector3(0,.29,0),Vector3(.83,.58,.72),tint)
+		for j in [-1,1]:
+			part(root,Vector3(.52*j,.71,0),Vector3(.42,.052,.7),LIGHT,"box",Vector3(0,0,.78*j))
+		part(root,Vector3(0,.62,0),Vector3(.71,.1,.67),"483522")
+	for j in range(3):
+		part(root,Vector3(cos(i+j)*.68,.04,sin(i+j)*.67),Vector3(.28,.071,.15),CREAM if j%2 else tint,"box",Vector3(0,i*j,0))
+
+func crates(g):
 	for n in g.loot:
-		g.block(n[0]+Vector3.UP*.38,Vector3(1.09,.76,.87))
-		part(world_root,n[0]+Vector3.UP*.11,Vector3(1.16,.19,.95),"67462c")
+		g.loot_bodies.append(g.block(n[0]+Vector3.UP*.38,Vector3(1.09,.76,.87),true))
 		var root=group(world_root,n[0])
 		loot_nodes.append(root)
+		if n[1]>=4 or (g.zone==0 and loot_nodes.size()>4):
+			rubbish(root,n[1],loot_nodes.size())
+			continue
 		var tint=["ad703d","56747a","bb805e","475737"][n[1]]
 		part(root,Vector3(0,.34,0),Vector3(1.04,.68,.81),tint)
 		for j in [-1,1]:
@@ -423,8 +569,15 @@ func model(g,zombie,id):
 func sync(g,dt):
 	var p=g.my().p
 	var show_inside=absf(p.x)<g.width*.5+.9 and p.z<g.depth+1.27
-	roof.visible=not show_inside and p.z>0
-	fronts.visible=roof.visible
+	if g.zone==0:
+		roof.visible=not show_inside and p.z>0
+		fronts.visible=roof.visible
+	var fade=smoothstep(g.DAY-20*60,g.DAY,g.sun_tick)*(1.0-smoothstep(g.CYCLE-15*60,g.CYCLE,g.sun_tick))
+	sun.light_energy=lerpf(1.19,.46,fade)
+	sun.light_color=Color("ffdda3").lerp(Color("7ba8ed"),fade)
+	env.environment.ambient_light_color=Color("dee7ff").lerp(Color("829ecd"),fade)
+	env.environment.ambient_light_energy=lerpf(.51,.28,fade)
+	for l in lamps:l.light_energy=fade*2.15
 	for i in range(loot_nodes.size()):
 		loot_nodes[i].visible=g.loot[i][3]<=0
 		loot_nodes[i].rotation.z=g.loot[i][2]*.08
