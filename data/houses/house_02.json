@@ -1,0 +1,10 @@
+{
+  "name": "Vályogporta",
+  "repair": "Páravédelem",
+  "cols": 2,
+  "width": 6.6,
+  "depth": 5.7,
+  "radius": 25,
+  "danger": 1.12,
+  "accent": "d6a75e"
+}

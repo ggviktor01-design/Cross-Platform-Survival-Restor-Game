@@ -1,0 +1,10 @@
+{
+  "name": "Műhelylakás",
+  "repair": "Emelő",
+  "cols": 4,
+  "width": 5.5,
+  "depth": 6,
+  "radius": 30,
+  "danger": 1.8399999999999999,
+  "accent": "b27335"
+}

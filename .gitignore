@@ -1,1 +1,8 @@
 *.apks
+.godot/
+*.keystore
+*.jks
+*.apk
+*.AMD64
+*.ARM64
+*.idsig

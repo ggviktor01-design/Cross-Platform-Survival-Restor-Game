@@ -1,0 +1,107 @@
+name: Dead Contract
+on:
+  push:
+    branches: [main, dead-contract-dev]
+    paths: ['project.godot', 'scripts/**', 'data/**', 'Main.tscn', 'export_presets.cfg', '.github/workflows/contract.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Godot and templates
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          v=4.5.1
+          base="https://github.com/godotengine/godot-builds/releases/download/$v-stable"
+          for name in "Godot_v$v-stable_linux.x86_64.zip" "Godot_v$v-stable_export_templates.tpz"; do
+            curl -fsSL --retry 3 "$base/$name" -o "$name"
+          done
+          echo "1998af37f1387684e2c211cdb483daf492fc64dc6b12096bddcdca25b6910c86  Godot_v4.5.1-stable_export_templates.tpz" | sha256sum -c -
+          echo "02ec53d1cc7dbb9cc6355393c61b9ab43d1244751a124f10248a4802830788cd  Godot_v4.5.1-stable_linux.x86_64.zip" | sha256sum -c -
+          unzip -q "Godot_v$v-stable_linux.x86_64.zip"
+          mv Godot_v*-stable_linux.x86_64 godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          dir="$HOME/.local/share/godot/export_templates/$v.stable"
+          mkdir -p "$dir" "$HOME/.config/godot"
+          unzip -qj *.tpz 'templates/linux_release.x86_64' 'templates/linux_release.arm64' 'templates/android_release.apk' 'templates/android_debug.apk' 'templates/version.txt' -d "$dir"
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.5.tres"
+      - name: Run campaign checks
+        run: |
+          godot --headless --import
+          timeout 70 godot --headless -- --check 2>&1 | tee /tmp/check.log
+          grep -q 'CONTRACT PASS' /tmp/check.log
+          ! grep -E 'SCRIPT ERROR|ERROR:' /tmp/check.log
+      - name: Capture game
+        run: |
+          mkdir -p /tmp/photos
+          timeout 100 xvfb-run -a godot --audio-driver Dummy -- --photos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scenes
+          path: /tmp/photos/*.png
+      - name: Build signed APK and native Linux binaries
+        env:
+          DC_KEY: ${{ secrets.DC_KEY }}
+          DC_PASSWORD: ${{ secrets.DC_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/dc.keystore"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER=contract
+          if [[ -n "$DC_KEY" ]]; then
+            echo "$DC_KEY" | base64 -d > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          else
+            DC_PASSWORD=$(openssl rand -hex 24)
+            keytool -genkeypair -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" -storepass:env DC_PASSWORD -keypass:env DC_PASSWORD -alias contract -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Dead Contract Preview"
+          fi
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$DC_PASSWORD"
+          bash scripts/build_all.sh "$RUNNER_TEMP/out"
+          cd "$RUNNER_TEMP/out"
+          file DeadContract.AMD64 | grep x86-64
+          file DeadContract.ARM64 | grep aarch64
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/apksigner" verify --verbose DeadContract.apk
+          "$bt/aapt" dump badging DeadContract.apk | grep "native-code: 'arm64-v8a'"
+          timeout 60 ./DeadContract.AMD64 --headless -- --check | grep 'CONTRACT PASS'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: |
+            ${{ runner.temp }}/out/DeadContract.apk
+            ${{ runner.temp }}/out/DeadContract.AMD64
+            ${{ runner.temp }}/out/DeadContract.ARM64
+  validate-arm:
+    needs: export
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: binaries
+      - run: |
+          chmod +x DeadContract.ARM64
+          timeout 60 ./DeadContract.ARM64 --headless -- --check | grep 'CONTRACT PASS'
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: validate-arm
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: binaries
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view 0.0.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Release already exists"; exit 0; fi
+          gh release create 0.0.2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Dead Contract 0.0.2 • Játszható előzetes" --notes "Android ARM64 és Linux AMD64/ARM64. Linuxon adj végrehajtási jogot az állományra. Az APK tesztaláírással készült. A játékidő hangolása folyamatban van." DeadContract.apk DeadContract.AMD64 DeadContract.ARM64

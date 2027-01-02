@@ -1,0 +1,10 @@
+{
+  "name": "Sarki bolt",
+  "repair": "Kirakat",
+  "cols": 3,
+  "width": 6.5,
+  "depth": 5.6,
+  "radius": 29,
+  "danger": 1.72,
+  "accent": "49889b"
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Kúriaszárny",
+  "repair": "Csillárok",
+  "cols": 4,
+  "width": 6.1,
+  "depth": 6.6,
+  "radius": 31,
+  "danger": 1.96,
+  "accent": "bd915d"
+}

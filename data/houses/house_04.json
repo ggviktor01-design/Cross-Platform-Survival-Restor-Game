@@ -1,0 +1,10 @@
+{
+  "name": "Benzinkút",
+  "repair": "Szivattyú",
+  "cols": 2,
+  "width": 6.8,
+  "depth": 6,
+  "radius": 26,
+  "danger": 1.3599999999999999,
+  "accent": "ba412a"
+}
