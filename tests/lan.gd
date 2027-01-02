@@ -1,6 +1,7 @@
 extends SceneTree
 # Run from tests/lan.sh with separate, temporary user paths.
 var game
+var bought=false
 var invited=false
 var joined=false
 var started=false
@@ -23,6 +24,11 @@ func _process(_dt):
 			var a=game.actors[id]
 			if not started:
 				a.items[0]=555
+				a.items[8]=10
+				a.items[5]=4
+				a.items[4]=3
+				a.p=game.car-Vector3(2.85,0,0)
+				a.body.position=a.p
 				a.pick=2
 				a.hp=75
 				a.gun=3
@@ -47,7 +53,12 @@ func _process(_dt):
 			joined=true
 	if joined and not game.server and game.actors.has(game.local_id):
 		var g=game
-		if g.my().pick==2 and g.my().hp==75 and g.gun==3 and g.capacity()==1250 and g.bag[0]==555 and g.actors.has(1) and not g.actors[1].has("hp") and not g.actors[1].has("pick"):
+		if not bought and mode=="first" and g.bag[8]==10 and g.at_car(g.my().p):
+			g.ui.open_panel(-1)
+			g.ui.choose_option(6)
+			g.ui.choose_option(0)
+			bought=true
+		if g.vehicle_levels==[1,0,0] and g.bag[8]==4 and g.my().pick==2 and g.my().hp==75 and g.gun==3 and g.capacity()==1250 and g.bag[0]==555 and g.actors.has(1) and not g.actors[1].has("hp") and not g.actors[1].has("pick"):
 			game.go_home()
 			if game.bag[0]!=0 or not game.front or game.online:
 				quit(1)

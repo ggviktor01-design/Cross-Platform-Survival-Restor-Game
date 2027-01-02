@@ -1,12 +1,12 @@
 # Cross-Platform-Survival-Restor-Game
 
-## Dead Contract • 0.0.4 • Egy csapatban
+## Dead Contract • 0.0.5 • Útszéli kincsek
 
 Magyar nyelvű, késő nyári 3D-s házfelújítós túlélőjáték. Egyedül vagy legfeljebb öten játszható személyes készletekkel. Ez egy tesztelhető előzetes. A Fenyőrév korábbi forrása a hatarfeny-3d ágon maradt. Az új kampány külön mentést használ.
 
 ### Indítás
 
-A [0.0.4 kiadásban](https://github.com/ggviktor01-design/Cross-Platform-Survival-Restor-Game/releases/tag/v0.0.4) az AMD64 a 64 bites Intel és AMD számítógépekhez való, az ARM64 a 64 bites ARM Linuxhoz. Mindkét Linux-csomag önálló AppImage. A letöltés helyén a megfelelő parancsot futtasd.
+A [0.0.5 kiadásban](https://github.com/ggviktor01-design/Cross-Platform-Survival-Restor-Game/releases/tag/v0.0.5) az AMD64 a 64 bites Intel és AMD számítógépekhez való, az ARM64 a 64 bites ARM Linuxhoz. Mindkét Linux-csomag önálló AppImage. A letöltés helyén a megfelelő parancsot futtasd.
 
 ```bash
 chmod +x DeadContract-AMD64.AppImage
@@ -26,8 +26,8 @@ A DeadContract.apk az Android arm64-v8a változat. Az előzeteshez ideiglenes al
 
 - A ház előtt balra lévő faládánál állj meg egy pillanatra. Az anyag automatikusan bekerül a készletbe. A többi ládából gépészeti elemeket, burkolatot és lőszert kapsz.
 - Sétálj be a házba az ajtón. Az első műhely a bal hátsó sarokban van. Az első feladathoz 3 fa elég. Amikor a jobb alsó gomb zöld, az építés azonnal végbemegy egyetlen gombnyomással.
-- A főháznál 94 kupac hulladékot és négy ládát találsz. Menj közel egy kupachoz, és várd meg a három automatikus mozdulatot. A kitakarított hely végleg tiszta marad az adott háznál.
-- A nappal 15, az éjszaka 5 perc aktív játékidő. A visszaszámlálót fent találod. Zombik csak sötétedéskor és éjszaka jelennek meg. A zaj újabb hullámokat vonzhat. Napkeltekor minden zombi eltűnik.
+- A főháznál kétszáznál több tárgyat találsz. Menj közel a kupacokhoz, fákhoz, hordókhoz, kerítésekhez vagy roncsokhoz. A karakter magától bontani kezd. A zsákmányt alul látod, a tárgyak fölött nincs név vagy állapotjelző. A kitakarított hely végleg tiszta marad az adott háznál.
+- A nappal 15, az éjszaka 5 perc aktív játékidő. Az óra 04:00-tól 22:00-ig mutat nappalt. Egy játékbeli óra 50 másodperc, a nap sorszáma éjfélkor nő. Zombik csak sötétedéskor és éjszaka jelennek meg. A zaj újabb hullámokat vonzhat. Napkeltekor minden zombi eltűnik.
 - A karakter a látható ellenségre automatikusan lő. Lőszer nélkül közelharcra vált. A bejáratnál 3 fáért barikád építhető, amit mindkét oldalról elbonthatsz. A szobák közepén és a bejáratnál más a művelet. Mindig a jobb alsó feliratot nézd.
 - Minden szobában öt munkafázis van. Ha nincs aktív támadás, a ház előtti indulóponton add át az ingatlant. A megmaradt készlet veled marad.
 - Minden anyagbeadás után változik a szoba. Fokozatosan eltűnik a törmelék, megújul a padló és a fal, végül bekerülnek a bútorok, textilek és fények. Az első ház 120, a tizedik 1640 beadást igényel. A játékidőt a gyűjtés, a fejlesztések és a csapat mérete is befolyásolja. Nincs kötelezően kivárandó építési idő. A gyors próba szobánként öt építéssel teljesíthető. A menüben a kétszer megerősített módváltás felülírja a helyi kampányt.
@@ -56,18 +56,30 @@ A főbejárattól jobbra álló türkiz autót kék négyzet mutatja a radaron. 
 
 | Helyszín | Gyűjthető anyagok |
 |---|---|
-| Roncstelep | Műanyag, hulladékfa, vas, motor, gumi, ragasztó, lőszer |
+| Roncstelep | Műanyag, hulladékfa, vashulladék, motor, gumi, ragasztó, lőszer |
 | Fatelep | Fa, hulladékfa, ragasztó |
-| Építőanyag-telep | Gépészet, burkolat, műanyag, vas, ragasztó, lőszer |
-| Barkácsáruház | Festék, ragasztó, vas, fa és műanyag |
+| Építőanyag-telep | Gépészet, burkolat, műanyag, vashulladék, ragasztó, lőszer |
+| Barkácsáruház | Festék, ragasztó, motor, gumi, gépészet, műanyag, fa, vashulladék, burkolat, medkit, lőszer és hulladékfa |
+| Benzinkút | Kútoszlopok, abroncsok, roncsok, hűtő, bolti polcok és alkatrészek |
+| Napraforgó étterem | Asztalok, ülőfülkék, hűtők és konyhapultok, fa, műanyag, gépészet és vashulladék |
 
-Minden új kiutazáskor 12 gyűjtőpont vár. A mentés betöltése nem számít új útnak. A radaron a világos pontok a még megmaradt készleteket jelölik.
+A külső helyszínek új kiutazáskor feltöltődnek. A mentés betöltése nem számít új útnak. A radaron a világos pontok a közelben maradt tárgyakat jelölik. A rozsdás csövek és autóroncsok vashulladékot adnak. A roncsokból motort vagy gumit is kaphatsz. A saját autó, a műhelyek, a főépületek tartószerkezete és egyes díszletek megmaradnak.
+
+### A csapat autója
+
+Az otthoni autónál válaszd a térkép alján az **Autófejlesztés** gombot vagy nyomd meg a 7-est. A saját anyagaidból a teljes csapat járművét fejleszted. Áganként három szint van. A költségeket a menüben látod.
+
+| Fejlesztés | Hatás |
+|---|---|
+| Tetőkosár | Szintenként egy extra darab a külső helyszíneken gyűjtött elsődleges anyagból, a lőszer és a medkit kivételével. |
+| Csörlő | A hat ütést igénylő nagy tárgyakhoz szintenként eggyel kevesebb ütés kell. |
+| Fényszórósor | Nagyobb és világosabb fénykör az autó körül sötétedés után. |
 
 ### A négy udvari műhely
 
 A térképen számozott műhelyekben a munka azonnal elkészül. A saját készletedet a receptek mellett találod.
 
-1. **Gépműhely** – A csákány öt szintje egyenként az alaphozam 40%-ával növeli a kitermelt anyagot, felfelé kerekítve. A maximális hozam háromszoros. Ez a bónusz a lőszerre és a zombik zsákmányára nem vonatkozik. A szalagfűrész ára 1 motor, 4 vas és 2 gumi. A körfűrészhez 1 motor, 5 vas és 2 műanyag kell.
+1. **Gépműhely** – A csákány öt szintje egyenként az alaphozam 40%-ával növeli a kitermelt anyagot, felfelé kerekítve. A maximális hozam háromszoros. Ez a bónusz a lőszerre és a zombik zsákmányára nem vonatkozik. A szalagfűrész ára 1 motor, 4 vashulladék és 2 gumi. A körfűrészhez 1 motor, 5 vashulladék és 2 műanyag kell.
 2. **Asztalosműhely** – Bármelyik fűrésszel 3 hulladékfából és 1 ragasztóból 2 pozdorjalapot készíthetsz. A fűrész megmarad. Két lap 6 épületfára váltható.
 3. **Fegyverműhely** – Öt szintig növelhető a lőfegyver és a közelharc sebzése és hatótávja. Lőszert is itt készíthetsz.
 4. **Szerelőműhely** – A begyűjtött alapanyagokból gépészeti elemek, burkolat és ragasztó készülhetnek.
@@ -76,13 +88,13 @@ A térképen számozott műhelyekben a munka azonnal elkészül. A saját készl
 
 Az **I** billentyű, a **Készlet** érintőgomb vagy a kontroller **Y** gombja nyitja a hátizsákot. Ugyanott látható a 14 tárgyfajta, a saját életerőd, a csákányod, a lőfegyvered és a közelharci fejlesztésed. Fajtánként 1000 darabot vihetsz. Minden bővítés 8 műanyagba és 4 gumiba kerül. Érintsd meg a +250 gombot, vagy nyomd meg az U vagy az A gombot. Négy bővítéssel típusonként 2000 darab fér el. Ha már csak egy darab fér be, egy nagyobb kupacból is csak egy kerül hozzád. A megtelt típusból a karakter nem kezd új kupacot bontani.
 
-A beltér a munka 90%-a. A ház mind a négy oldalán kívülről, a fal közelében végezd el a javítást, majd a festést. A festéket a barkácsáruház felborult polcai mögött találod. A roncstelep sárga körébe belépve 0,02% (1 az 5000-hez) eséllyel ereszkedik le segélycsomag. A csapat csak akkor próbálkozhat újra, ha mindenki kilépett a jelölés környékéről. A földet ért csomaghoz legyen hely 4 medkitnek, 60 lőszernek és 12 vasnak.
+A beltér a munka 90%-a. A ház mind a négy oldalán kívülről, a fal közelében végezd el a javítást, majd a festést. A festéket a barkácsáruház felborult polcai mögött találod. A roncstelep sárga körébe belépve 0,02% (1 az 5000-hez) eséllyel ereszkedik le segélycsomag. A csapat csak akkor próbálkozhat újra, ha mindenki kilépett a jelölés környékéről. A földet ért csomaghoz legyen hely 4 medkitnek, 60 lőszernek és 12 vashulladéknak.
 
 Androidon alapból a Takarékos grafika indul. A főmenüben és szünet közben válthatsz. A takarékos mód csökkenti a növényzet sűrűségét és a részecskék számát, elhagyja a dinamikus napárnyékot, az MSAA-t és a statikus elemek háromirányú textúrázását. A pálya ütközései és a begyűjthető mennyiségek azonosak.
 
 ### Közös játék otthoni hálózaton
 
-1. Mindenki indítsa el a 0.0.4-et ugyanazon a helyi hálózaton. A Profil menüben válassz 3–18 karakteres nevet. Az azonosító helyben készül, a név módosításával megmarad. Egy felhasználói adatmappához egy játékosprofil tartozik.
+1. Mindenki indítsa el a 0.0.5-öt ugyanazon a helyi hálózaton. A Profil menüben válassz 3–18 karakteres nevet. Az azonosító helyben készül, a név módosításával megmarad. Egy felhasználói adatmappához egy játékosprofil tartozik.
 2. Mindketten nyissátok meg a **Barátok és közös játék** menüt. Jelöld a társadat a nevére koppintva. Ő a te nevednél fogadja el a kérelmet. A név alatti azonosító segít megkülönböztetni a névrokonokat.
 3. A gazda válassza a **Baráti játék indítása** gombot. A vendég a **Csatlakozás** felirat megjelenésekor koppintson a gazda nevére. Kontrolleren az iránygombok és az A, billentyűzeten a nyilak és az Enter használhatók.
 4. A gazdával együtt öten lehettek. Az utazás, a gépek, a kutya és a ház közös. A személyes felszerelés minden világban külön fejlődik. A gazda menti a vendégek készletét a helyi profilazonosítójukhoz. A saját kampányod a kilépéskor visszatöltődik.
@@ -107,11 +119,11 @@ A jóváhagyás után a játékos az Otthon névre kattintva beléphet. A szerve
 
 ### Mentés
 
-A Linux-adatmappa alapértelmezés szerint `~/.local/share/godot/app_userdata/Dead Contract/`. A saját kampány a `save_campaign_004.json`, a külön szerveré a `dedicated_004.json`. Első induláskor a játék átveszi a korábbi `save_campaign.json` tartalmát, az eredeti fájlt megtartja. A régi közös készlet a gazdához kerül. A teljes adatmappáról készíts privát biztonsági másolatot. A profilhoz tartozó .key fájlokat tartsd titokban, ezek nélkül új azonosító készül.
+A Linux-adatmappa alapértelmezés szerint `~/.local/share/godot/app_userdata/Dead Contract/`. A saját kampány a `save_campaign_005.json`, a külön szerveré a `dedicated_005.json`. Első induláskor a játék a 0.0.4 megfelelő mentését olvassa be. Az egyéni kampány a korábbi `save_campaign.json` fájlból is betölthető. Az eredeti fájlok érintetlenek maradnak. A régi közös készlet a gazdához kerül. A teljes adatmappáról készíts privát biztonsági másolatot. A profilhoz tartozó .key fájlokat tartsd titokban, ezek nélkül új azonosító készül.
 
 ### Fejlesztés
 
-A projekt Godot 4.5.1 Compatibility módra készült. A scripts/main.gd kezeli a világállapotot, a szerver számításait és a mentést. A scripts/art.gd építi a térbeli modelleket és az ütközőket, a scripts/interface.gd a kezelőfelületet. A tíz helyszín adatai a data/houses mappában vannak. A helyszínek moduláris, egyszintes elrendezések. A grafika stilizált, eljárásból előállított geometriával és textúrával, dinamikus napárnyékkal. A végleges, kézzel készített alaprajzok, a sütött fénytérképek és a hosszú kampány egyensúlytesztje még hiányoznak.
+A projekt Godot 4.5.1 Compatibility módra készült. A scripts/salvage.gd osztja el a tárgyakat, a scripts/objects.gd építi a bontható modelleket. A scripts/main.gd kezeli a világállapotot, a szerver számításait és a mentést. A scripts/art.gd építi a térbeli modelleket és az ütközőket, a scripts/interface.gd a kezelőfelületet. A tíz helyszín adatai a data/houses mappában vannak. A helyszínek moduláris, egyszintes elrendezések. A grafika stilizált, eljárásból előállított geometriával és textúrával, dinamikus napárnyékkal. A végleges, kézzel készített alaprajzok, a sütött fénytérképek és a hosszú kampány egyensúlytesztje még hiányoznak.
 
 ```bash
 godot --headless --import
@@ -128,6 +140,6 @@ A Linux-csomagoláshoz a `squashfs-tools`, a `file` és a `curl` szükséges. A 
 
 A buildhez szükséges exportmintákat, Android SDK és JDK beállításokat a .github/workflows/contract.yml mutatja. Helyben a Godot Android exporthoz aláírókulcsot is be kell állítani. A saját tartós aláíráshoz használható a DC_KEY és DC_PASSWORD GitHub-titok. A kulcs aliasa contract. Titkos kulcsot ne tegyél a forrásfájlok közé.
 
-A teszt a mozgást, a szimulált kétujjas irányítást és kontrollergombot, a mentés visszatöltését, a falat, ajtót, építést, az anyaglevonást, az utazást, az újratöltést, a nappal és éjszaka határát, a csákányt, a medkitet, a kutya etetését, harcát és gyógyulását, a barkácsolást és a tíz gyorsított átadást ellenőrzi. Az APK-nál az architektúra és az aláírás ellenőrzése történik. A fizikai készülékeken való játékteszt külön feladat.
+A teszt a mozgást, a szimulált kétujjas irányítást és kontrollergombot, a mentés visszatöltését, a falat, ajtót, építést, az anyaglevonást, az utazást, az újratöltést, az éjfélt, a nappal és éjszaka határát, a jármű fejlesztéseit és a bontást, a csákányt, a medkitet, a kutya etetését, harcát és gyógyulását, a barkácsolást és a tíz gyorsított átadást ellenőrzi. Az APK-nál az architektúra és az aláírás ellenőrzése történik. A fizikai készülékeken való játékteszt külön feladat.
 
 Godot Engine – Copyright (c) Godot Engine contributors, MIT. [Licenc és harmadik felek](https://godotengine.org/license/).
