@@ -378,7 +378,7 @@ func store_scene(g):
 	wall(g,0,-11,20,.28,3.6,"807569")
 	box(0,2.68,-10.78,14,1.26,.15,"974023")
 	var signboard=Label3D.new()
-	signboard.text="BARKÁCS   /   FESTÉK"
+	signboard.text="BARKÁCS   /   SZERSZÁMOK"
 	signboard.font_size=78
 	signboard.pixel_size=.012
 	signboard.position=Vector3(0,2.75,-10.64)
@@ -388,29 +388,7 @@ func store_scene(g):
 		wall(g,side*6.66,5,6.65,.27,1.13,"9d8061")
 		for i in range(5):box(side*(3.74+1.37*i),1.44,5,.18,2.95,.24,IRON)
 		box(side*6.66,2.97,5,6.85,.28,.45,"c35a24")
-		# Two fallen racks meet above the open aisle.
-		var frame=group(world_root,Vector3(side*3.26,0,4.48))
-		frame.rotation.z=side*.725
-		for rail in [-1,1]:
-			for rail_z in [-1,1]:
-				part(frame,Vector3(rail*.48,2.29,rail_z*.53),Vector3(.115,4.63,.105),"385260")
-		for k in range(7):
-			part(frame,Vector3(0,k*.73+.18,0),Vector3(1.16,.104,1.18),"d86b2e")
-		g.block(Vector3(side*2.86,1,4.48),Vector3(1.5,2,1.2))
-		for pos in [-6,-1.45]:
-			var x=side*5.6
-			var rack=group(world_root,Vector3(x,0,pos))
-			rack.rotation.x=side*(.15 if pos==-6 else .38)
-			for j in [-1,1]:
-				for k in [-1,1]:
-					part(rack,Vector3(j*2.17,1.14,k*.39),Vector3(.12,2.27,.12),"375970")
-			for j in range(4):
-				part(rack,Vector3(0,.21+j*.64,0),Vector3(4.54,.12,.97),"b95226")
-				part(rack,Vector3(0,.28+j*.64,0),Vector3(4.22,.045,.88),"b4a78c")
-			g.block(Vector3(x,1,pos),Vector3(4.5,2,1.18))
 		lamp(Vector3(side*3.17,2.67,-9.6))
-		for j in range(8):
-			box(side*(8.6+.47*sin(j)),.16,-8+j*1.53,.81,.28,.71,"87613a",Vector3(.17,j,.1))
 	for i in range(310):
 		var x=rng.randf_range(-9.65,9.65)
 		var z=rng.randf_range(-10,4.5)
@@ -499,12 +477,9 @@ func house_model(g):
 	part(roof,Vector3(w*.3,4.76,-.7),Vector3(.92,2.3,.8),"90503b")
 	part(roof,Vector3(w*.3,5.97,-.7),Vector3(1.06,.22,.93),IRON)
 
-func tree(g,x,z,h):
-	g.block(Vector3(x,1,z),Vector3(.62,2,.62))
-	part(world_root,Vector3(x,h*.35,z),Vector3(.47,h*.7,.47),"65462d","pole")
-	for i in range(7):
-		var p=Vector3(x+cos(i*2.4)*1.03,h*(.58+i*.052),z+sin(i*2.4)*1.04)
-		part(world_root,p,Vector3(2.6,2.65,2.57),["69803d","929343","a99b46","81963c","c48b37"][rng.randi()%5],"ball")
+func tree(g,x,z,_h):
+	if g.loot.any(func(n):return g.gap_squared(n,Vector3(x,0,z))<.79):return
+	preload("res://scripts/salvage.gd").add(g,x,z,0,"tree",Vector3(.62,2,.62),5)
 
 func world(g):
 	compact=g.low
@@ -546,11 +521,6 @@ func world(g):
 		if g.depot_at(Vector3(x,0,z))==-1 and absf(z-g.depth-4)>2.6:tree(g,x,z,rng.randf_range(3.2,6))
 	for s in [-1,1]:
 		tree(g,s*(g.width*.5+1.85),g.depth+.45,4.5)
-		for i in range(9):
-			var x=s*(g.width*.5+1.3+i*.3)
-			box(x,.59,g.depth+2,.25,1.19,.12,"c09662")
-			box(x,.78,g.depth+2.07,.08,.08,.05,IRON)
-		g.block(Vector3(s*(g.width*.5+2.5),.6,g.depth+2),Vector3(2.7,1.3,.16))
 	for i in range(4):station(g,i)
 	vehicle(g,g.car,"2b8894")
 	for side in [-1,1]:lamp(g.entry+Vector3(side*1.41,2.1,.48))
@@ -564,25 +534,6 @@ func world(g):
 		for k in range(6):
 			var x=side*(g.width*.5+1.5+k*.37)
 			part(world_root,Vector3(x,.27,g.depth+1.38),Vector3(.71,.74,.72),"53803b" if k%2 else "818e36","ball")
-	for side in [-1,1]:
-		var x=side*(g.width*.5-.72)
-		var z=g.depth+.68
-		g.block(Vector3(x,.48,z),Vector3(.85,.96,.85))
-		# Steel rain barrels, bands and a raised bung.
-		part(world_root,Vector3(x,.51,z),Vector3(.78,1.02,.78),"3b676a" if side==1 else "a24e27","pole")
-		for height in [.07,.35,.74,1.03]:
-			part(world_root,Vector3(x,height,z),Vector3(.82,.055,.82),IRON,"pole")
-		part(world_root,Vector3(x,1.08,z),Vector3(.67,.04,.67),"667477","pole")
-		part(world_root,Vector3(x+.16,1.13,z),Vector3(.12,.06,.12),IRON,"pole")
-		for j in range(3):
-			var pot_x=side*(1.9+j*.63)
-			part(world_root,Vector3(pot_x,.31,z-.27),Vector3(.54,.55,.49),"8b472c","pole")
-			part(world_root,Vector3(pot_x,.57,z-.27),Vector3(.59,.12,.55),"d27c49","pole")
-			for k in range(4):
-				var t=Vector3(pot_x+cos(k*2)*.18,.74+.1*k,z-.27+sin(k*2)*.16)
-				part(world_root,t,Vector3(.32,.45,.28),"437032" if k%2 else "6d8b38","ball")
-				part(world_root,t+Vector3.UP*.19,Vector3(.19,.2,.17),"f5ae32" if k%2 else "d6482b","ball")
-		g.block(Vector3(side*2.52,.47,z-.27),Vector3(1.86,.94,.54))
 	for i in range(5):box(0,.015,g.depth+.33+i*.55,1.87,.024,.52,"968775" if i%2 else "ac9985")
 	flush()
 	crates(g)
@@ -597,7 +548,7 @@ func wheel(p,r,rot=Vector3(PI/2,0,0)):
 func vehicle(g,p,paint,damaged=false):
 	var x=p.x
 	var z=p.z
-	g.block(p+Vector3.UP*.73,Vector3(4.38,1.46,1.98))
+	if not damaged:g.block(p+Vector3.UP*.73,Vector3(4.38,1.46,1.98))
 	box(x,.49,z,4.4,.37,1.91,IRON)
 	box(x,.81,z,4.31,.53,1.94,paint)
 	box(x+1.52,1.1,z,1.1,.14,1.8,"723e2a" if damaged else paint)
@@ -618,6 +569,31 @@ func vehicle(g,p,paint,damaged=false):
 	if not damaged:
 		box(x-.8,2.07,z,.92,.35,1.36,"825638")
 		for s in [-1,1]:box(x-.8,2.08,z+.45*s,.94,.39,.081,"e8ae43")
+
+		var levels=g.vehicle_levels
+		for i in range(levels[0]):
+			box(x+.3,2.035,z+(i-1)*.52,.98,.34,.47,["547753","bd5320","d3a24d"][i])
+			box(x+.3,2.218,z+(i-1)*.52,1.01,.04,.48,IRON)
+		if levels[1]:
+			box(x+2.32,.67,z,.39,.39,1.09,IRON)
+			for i in range(2+levels[1]):
+				part(world_root,Vector3(x+2.53,.71,z+(i-2)*.15),Vector3(.32,.132,.32),"beac91","pole",Vector3(PI/2,0,0))
+			box(x+2.6,.48,z,.14,.24,.14,"e17427")
+		if levels[2]:
+			box(x+.93,1.89,z,.17,.14,1.76,IRON)
+			for i in range(levels[2]*2):
+				box(x+.98,2.05,z+(i+.5-levels[2])*.276,.24,.24,.244,"ffcd69")
+			var flood=OmniLight3D.new()
+			world_root.add_child(flood)
+			flood.position=p+Vector3(1.34,3,0)
+			flood.omni_range=6+levels[2]*3
+			flood.light_color=Color("fff3cf")
+			lamps.append(flood)
+	else:
+		box(-1.38,1.77,.17,.82,.086,1.43,"753d2d",Vector3(.21,0,.15))
+		box(1.77,1.51,0,1.15,.077,1.72,"aa5c39",Vector3(0,0,.83))
+		for i in range(10):
+			box(-1.77+i*.37,.74+(i%3)*.07,1.002,.28,.13,.047,"7e3e22" if i%2 else "c06738",Vector3(0,0,sin(i)*.45))
 
 func lamp(p):
 	var l=OmniLight3D.new()
@@ -665,8 +641,82 @@ func station(g,i):
 			wheel(Vector3(x+1.05,1.28,z-1.15),.62)
 	for j in range(8):box(x-2.8+j*.79,.058,z+1.85,.49,.024,.15,"f3b344")
 
+func sign_at(txt,pos,px=72):
+	var signboard=Label3D.new()
+	signboard.text=txt
+	signboard.font_size=px
+	signboard.pixel_size=.011
+	signboard.position=pos
+	signboard.modulate=Color("fff0b0")
+	signboard.outline_size=8
+	world_root.add_child(signboard)
+
+func roadside(g):
+	var diner=g.zone==6
+	var c="a6342b" if diner else "156966"
+	box(0,-.045,0,48,.08,39,"756f63" if diner else "5e6263")
+	box(0,.01,-3.6,20,.042,15.2,"c0ae8d" if diner else "978f78")
+	for j in range(25):
+		box(-14+j*1.15,.016,10.36,.71,.022,.121,"f2d794")
+	for s in [-1,1]:
+		for i in range(6):box(s*(4.8+i*2.35),.017,7.77,.087,.025,4.42,"dfc894")
+		for i in range(5):tree(g,s*17,-9+i*5,4.5)
+	wall(g,0,-12,20,.32,3.8,c)
+	for side in [-1,1]:
+		wall(g,side*10,-(4.0 if diner else 9.0),.26,16 if diner else 6,1.22,c)
+		for j in range(6):
+			var z=-11.6+j*(2.94 if diner else 1.07)
+			box(side*10,1.82,z,.24,3.57,.18,CREAM)
+		box(side*10,3.51,-4 if diner else -9,.29,.26,16 if diner else 6,c)
+		lamp(Vector3(side*6.37,2.77,-11.68))
+	for i in range(9):window_at(i*2.15-8.6,-11.78)
+	box(0,3.36,-11.61,18.42,1.08,.24,c)
+	box(0,3.963,-11.61,18.62,.107,.32,"ffbd43")
+	sign_at("NAPRAFORGÓ   •   ÉTTEREM" if diner else "ÚTSZÉLI   •   SHOP",Vector3(0,3.4,-11.46), 90)
+	if diner:
+		for i in range(20):
+			for j in range(16):
+				if (i+j)%2==0:box(i-9.5,.034,j-11.5,.987,.017,.987,"443c37")
+		for s in [-1,1]:
+			for j in range(9):
+				box(s*(2.62+j*.86),2.78,4,.83,.15,1.41,CREAM if j%2 else c,Vector3(.26,0,0))
+				box(s*(2.62+j*.86),2.49,4.67,.83,.38,.085,CREAM if j%2 else c)
+			for x in [2.26,9.85]:
+				box(s*x,1.4,4,.18,2.8,.18,c)
+				g.block(Vector3(s*x,1.4,4),Vector3(.18,2.8,.18))
+			lamp(Vector3(s*2.28,2.37,4.18))
+			box(s*6,.32,4,7.62,.62,.24,c)
+			g.block(Vector3(s*6,.32,4),Vector3(7.62,.62,.24))
+	else:
+		for s in [-1,1]:
+			box(s*6,2.91,-6,8.05,.51,.85,c)
+			box(s*6,2.59,-5.58,8.05,.138,.1,"ffca52")
+			for x in [2.19,9.85]:
+				box(s*x,1.38,-6,.24,2.76,.24,CREAM)
+				g.block(Vector3(s*x,1.38,-6),Vector3(.24,2.76,.24))
+			# Narrow open gantries keep all four pumps visible from above.
+			box(s*5.64,1.86,0,.25,3.7,.32,"e3d3a0")
+			g.block(Vector3(s*5.64,1.86,0),Vector3(.25,3.7,.32))
+			box(s*5.64,3.74,0,1.12,.47,8,c)
+			box(s*5.64,3.99,0,1.16,.11,8.11,"ffd05b")
+			box(s*5.64,3.74,4,1.19,.79,.18,c)
+			sign_at("01" if s<0 else "02",Vector3(s*5.64,3.76,4.12),56)
+			for z in [-2.7,2.4]:
+				box(s*4.92,3.43,z,1.48,.082,.34,"ffe99f")
+				lamp(Vector3(s*4.32,3.3,z))
+		box(-9.74,2.3,4,.31,4.61,.3,IRON)
+		g.block(Vector3(-9.74,2.3,4),Vector3(.34,4.6,.34))
+		box(-9.74,4.14,4,3.18,1.41,.4,c)
+		sign_at("BENZIN",Vector3(-9.74,4.2,4.23),59)
+	vehicle(g,g.car,"2b8894")
+	flush()
+	crates(g)
+
 func field(g):
 	var area=g.zone
+	if area>=5:
+		roadside(g)
+		return
 	if area==4:
 		store_scene(g)
 		return
@@ -677,28 +727,6 @@ func field(g):
 		for i in range(13):
 			tree(g,s*rng.randf_range(19,24),i*3-18,rng.randf_range(3.5,6.2))
 		for j in range(10):tree(g,j*3.9-18,s*18,5)
-		for i in range(2):
-			var x=s*11.5
-			var z=i*8-5.8
-			if area==1:
-				vehicle(g,Vector3(x,0,z),"9b492d" if i else "58635c",true)
-				for k in range(4):wheel(Vector3(x+.65,.14+k*.26,z+1.84),.97,Vector3.ZERO)
-				g.block(Vector3(x+.65,.55,z+1.84),Vector3(.94,1.1,.94))
-			elif area==2:
-				for k in range(9):
-					part(world_root,Vector3(x,.38+floor(k/3.0)*.68,z+(k%3)*.74),Vector3(.7,5,.7),WOOD,"pole",Vector3(0,0,PI/2))
-				g.block(Vector3(x,1,z+.74),Vector3(5,2,2.2))
-			else:
-				for k in range(28):
-					box(x+k%4-.95,.17+floor(k/4.0)*.34,z,.96,.32,1.49,"b45b35" if k%3 else "c57646")
-				g.block(Vector3(x+.55,1.19,z),Vector3(4,2.38,1.5))
-	for i in range(3):
-		var x=i*6.4-6.4
-		var c=["","9a442c","645636","447586"][area]
-		wall(g,x,-11,6.2,2.5,2.6,c)
-		for k in range(20):box(x-2.85+k*.3,1.32,-9.69,.085,2.49,.1,IRON)
-		box(x,2.73,-11,6.37,.19,2.84,"514d40")
-		lamp(Vector3(x,2.46,-9.35))
 	for i in range(190):
 		var x=rng.randf_range(-15,15)
 		var z=rng.randf_range(-13,14)
@@ -736,16 +764,28 @@ func rubbish(root,kind,i):
 		part(root,Vector3(cos(i+j)*.68,.04,sin(i+j)*.67),Vector3(.28,.071,.15),CREAM if j%2 else tint,"box",Vector3(0,i*j,0))
 
 func crates(g):
+	var painter=preload("res://scripts/objects.gd").new()
+	var parent=world_root
 	for n in g.loot:
-		g.loot_bodies.append(g.block(n[0]+Vector3.UP*.38,Vector3(1.09,.76,.87),true))
-		var root=group(world_root,n[0])
+		var sz=g.bounds_for(n)
+		g.loot_bodies.append(g.block(n[0]+Vector3.UP*sz.y*.5,sz,true))
+		var root=group(parent,n[0])
 		loot_nodes.append(root)
+		if g.dedicated:continue
+		if n.size()>4 and n[4]=="wreck":
+			world_root=root
+			is_batch=true
+			vehicle(g,Vector3.ZERO,["9b492d","60705b","597481"][loot_nodes.size()%3],true)
+			flush()
+			world_root=parent
+			continue
+		if painter.draw(self,root,n,loot_nodes.size()):continue
 		if n[1]==g.PAINT:
 			for side in [-1,1]:
 				var bucket=group(root,Vector3(.237*side,.025,.13*side))
 				bucket.rotation.z=.92 if side==1 else 0.0
 				part(bucket,Vector3(0,.28,0),Vector3(.52,.56,.52),"e8dbbd","pole")
-				part(bucket,Vector3(0,.3,0),Vector3(.535,.29,.535),"cd5423" if side==1 else "256479","pole")
+				part(bucket,Vector3(0,.3,0),Vector3(.535,.29,.535),["cd5423","256479","90ad34","e7ac31","7c5481"][(loot_nodes.size()+side)%5],"pole")
 				part(bucket,Vector3(0,.57,0),Vector3(.55,.059,.55),IRON,"pole")
 				part(bucket,Vector3(0,.609,0),Vector3(.45,.02,.45),"eb992b","pole")
 			continue
@@ -825,10 +865,10 @@ func sync(g,dt):
 	env.environment.ambient_light_energy=lerpf(.51,.28,fade)
 	for l in lamps:
 		l.visible=fade>.01 and (not g.low or l.position.distance_squared_to(p)<100)
-		l.light_energy=fade*2.15
+		l.light_energy=fade*(2.15 if l.omni_range<9 else 2.4+g.vehicle_levels[2])
 	for i in range(loot_nodes.size()):
 		loot_nodes[i].visible=g.loot[i][3]<=0 and (not g.low or p.distance_squared_to(g.loot[i][0])<260)
-		loot_nodes[i].rotation.z=g.loot[i][2]*.08
+		if g.loot[i].size()==4:loot_nodes[i].rotation.z=g.loot[i][2]*.08
 	var seen={}
 	for mob in [false,true]:
 		var data=g.enemies if mob else g.actors

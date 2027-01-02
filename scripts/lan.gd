@@ -86,7 +86,7 @@ func authentic(pem,message,sig):
 	return crypto.verify(HashingContext.HASH_SHA256,message.sha256_buffer(),Marshalls.base64_to_raw(sig),other)
 
 func packet(op,target=""):
-	var body=JSON.stringify(["DC004",nickname,op,target,hosting,int(Time.get_unix_time_from_system()),pub])
+	var body=JSON.stringify(["DC005",nickname,op,target,hosting,int(Time.get_unix_time_from_system()),pub])
 	return JSON.stringify([body,sign_value(body)]).to_utf8_buffer()
 
 func send_to(id,op):
@@ -121,7 +121,7 @@ func parse_packet(bytes,ip,port):
 	var obj=JSON.parse_string(bytes.get_string_from_utf8())
 	if not obj is Array or obj.size()!=2 or not obj[0] is String or not obj[1] is String:return
 	var val=JSON.parse_string(obj[0])
-	if not val is Array or val.size()!=7 or val[0]!="DC004":return
+	if not val is Array or val.size()!=7 or val[0]!="DC005":return
 	if not val[1] is String or not valid(val[1]) or not val[6] is String or not val[5] is float:return
 	var id=val[6].sha256_text()
 	if id==identity or absf(Time.get_unix_time_from_system()-val[5])>120:return

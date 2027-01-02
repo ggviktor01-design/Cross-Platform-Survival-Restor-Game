@@ -21,8 +21,9 @@ var selection=0
 var ignore_until=-1
 const STOCK_BUTTON=Rect2(1086,638,160,52)
 const EXIT=Rect2(970,86,158,52)
-const POINTS=[Vector2(350,414),Vector2(232,250),Vector2(487,205),Vector2(510,501),Vector2(236,486)]
-const GOODS=["Vissza a műhelyekhez","Műanyag, hulladékfa, vas, motor, gumi","Fa, hulladékfa és ragasztó","Gépészet, burkolat, műanyag, lőszer","Festék, ragasztó, vas, fa és műanyag"]
+const POINTS=[Vector2(374,326),Vector2(226,223),Vector2(375,208),Vector2(496,429),Vector2(251,435),Vector2(521,231),Vector2(367,483)]
+const GOODS=["Vissza a műhelyekhez","Roncsok, motorok, csövek és gumik","Fa, deszka, ragasztó és szerszámok","Tégla, gépészet és fémhulladék","Festék, szerszám, ragasztó, alkatrész","Kútoszlopok, abroncsok és motorok","Bútorok, pultok, hűtők és medkitek"]
+const CAR_HINTS=["+1 anyag külső gyűjtésenként","Egy ütéssel kevesebb a nagy tárgyakhoz","Nagyobb éjszakai fénykör az autónál"]
 
 func close_panel():
 	menu=-2
@@ -37,12 +38,17 @@ func open_panel(which):
 	menu=which
 
 func options():
-	return game.destinations() if menu==-1 else game.recipes(menu)
+	if menu==-1:return game.destinations()+([7] if game.zone==0 else [])
+	if menu==5:return game.garage_rows()
+	return game.recipes(menu)
 
 func choose_option(idx):
 	var opts=options()
 	if idx<0 or idx>=opts.size():return
 	selection=idx
+	if menu==-1 and opts[idx]==7:
+		open_panel(5)
+		return
 	if menu>=0 and not game.affordable(opts[idx]):return
 	var value=opts[idx] if menu==-1 else idx
 	if game.server:game.choose(menu,value,game.transit)
@@ -51,7 +57,10 @@ func choose_option(idx):
 	ignore_until=game.tick+2
 
 func card(i):
-	return Rect2(633,164+i*100,491,90) if menu==-1 else Rect2(160,184+i*120,640,101)
+	if menu==-1:
+		if i==6:return Rect2(633,514,491,54)
+		return Rect2(633,151+i*60,491,56)
+	return Rect2(160,166+i*132,640,119)
 
 func panel_input(e):
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -59,7 +68,7 @@ func panel_input(e):
 		elif e.keycode in [KEY_W,KEY_UP]:selection=posmod(selection-1,options().size())
 		elif e.keycode in [KEY_S,KEY_DOWN]:selection=(selection+1)%options().size()
 		elif e.keycode in [KEY_ENTER,KEY_E,KEY_SPACE]:choose_option(selection)
-		elif e.keycode in [KEY_1,KEY_2,KEY_3,KEY_4]:choose_option(e.keycode-KEY_1)
+		elif e.keycode in [KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7]:choose_option(e.keycode-KEY_1)
 	elif e is InputEventJoypadButton and e.pressed:
 		match e.button_index:
 			JOY_BUTTON_B,JOY_BUTTON_START:close_panel()
@@ -72,7 +81,7 @@ func panel_input(e):
 			return
 		var rows=options()
 		for i in range(rows.size()):
-			if card(i).has_point(e.position) or (menu==-1 and e.position.distance_to(POINTS[rows[i]])<42):
+			if card(i).has_point(e.position) or (menu==-1 and rows[i]<7 and e.position.distance_to(POINTS[rows[i]])<41):
 				choose_option(i)
 				return
 
@@ -89,22 +98,23 @@ func map_draw():
 	for i in range(8):
 		draw_line(Vector2(162,185+i*48),Vector2(600,185+i*48),Color("234035"))
 	draw_polyline(PackedVector2Array([Vector2(160,472),Vector2(224,421),Vector2(278,431),Vector2(324,370),Vector2(423,349),Vector2(525,302),Vector2(603,308)]),Color("28525d"),19,true)
-	var roads=[[POINTS[0],Vector2(308,364),Vector2(308,287),POINTS[1]],[POINTS[0],Vector2(413,348),Vector2(418,255),POINTS[2]],[POINTS[0],Vector2(421,462),POINTS[3]],[POINTS[0],Vector2(288,462),POINTS[4]]]
 	var choice=options()[selection]
-	for i in range(4):
-		var focus=i+1==choice or (choice==0 and i+1==g.zone)
-		draw_polyline(PackedVector2Array(roads[i]),GREEN if focus else Color("77917d"),5,true)
-	for i in range(5):
+	for i in range(1,7):
+		var focus=i==choice or (choice==0 and i==g.zone)
+		var dest=POINTS[i]
+		var bend=POINTS[0].lerp(dest,.5)+Vector2(15 if i%2 else -16,5)
+		draw_polyline(PackedVector2Array([POINTS[0],bend,dest]),GREEN if focus else Color("77917d"),5,true)
+	for i in range(7):
 		var col=Color.WHITE if i==g.zone else (GREEN if i==choice else PALE)
-		draw_circle(POINTS[i],13,col)
-		draw_circle(POINTS[i],7,INK)
-		tag(POINTS[i]+Vector2(0,39),g.SITES[i],col)
+		draw_circle(POINTS[i],12,col)
+		draw_circle(POINTS[i],6,INK)
+		tag(POINTS[i]+Vector2(0,35),g.SITES[i],col)
 
 func dialog():
 	var g=game
 	draw_rect(Rect2(0,0,1280,720),Color(0,0,0,.61))
 	panel(Rect2(120,58,1040,604),Color("07100dfc"))
-	label(158,123,"ÚTVONALTERVEZŐ" if menu==-1 else ("KÉSZLET" if menu==4 else g.SHOPS[menu].to_upper()),GREEN,30,800)
+	label(158,123,"ÚTVONALTERVEZŐ" if menu==-1 else ("AUTÓFEJLESZTÉS" if menu==5 else g.SHOPS[menu].to_upper()),GREEN,30,800)
 	button(EXIT,"Vissza",false)
 	if menu==-1:map_draw()
 	else:
@@ -122,19 +132,25 @@ func dialog():
 		var col=GREEN if i==selection else Color("48604e")
 		panel(r,Color("193327") if i==selection else INK,col)
 		if menu==-1:
-			label(x,y+39,"%d   %s"%[i+1,g.SITES[row]],Color.WHITE,24)
-			label(x,y+75,GOODS[row],PALE,16)
+			if row==7:
+				label(x,y+34,"7   AUTÓFEJLESZTÉS",GOLD,20)
+				label(x+329,y+34,"%d / 9   ›"%g.vehicle_levels.reduce(func(a,b):return a+b,0),GOLD,17,134,true)
+			else:
+				label(x,y+24,"%d   %s"%[i+1,g.SITES[row]],Color.WHITE,19)
+				label(x,y+45,GOODS[row],PALE,14)
 		else:
 			var can=g.affordable(row)
 			label(x,y+38,"%d   %s"%[i+1,row[0]],Color.WHITE,21)
 			var parts=[]
 			for k in row[1]:parts.append("%d %s"%[row[1][k],g.MATERIALS[k]])
-			label(x,y+74,"  +  ".join(parts),PALE,16,590)
+			label(x,y+70,"  +  ".join(parts),PALE,16,599)
+			if menu==5:label(x,y+99,CAR_HINTS[i],GOLD,15,594)
 			var status="Elkészít" if can else "Hiány"
 			if not row[2]:status="Fűrész kell" if menu==1 else "Kész"
 			label(x+440,y+38,status,GREEN if can else ORANGE,18,170,true)
 	var note="A csapat együtt utazik  •  A külső helyek új látogatáskor feltöltődnek."
-	if menu!=-1:
+	if menu==5:note="A közös autót a saját anyagaidból fejleszted. Áganként 3 szint érhető el."
+	elif menu!=-1:
 		note=["Csákány  •  szintenként +40% anyag. A fűrészek az asztalosműhelyhez kellenek.","A pozdorjalaphoz szalagfűrész vagy körfűrész kell.","Szintenként nő a sebzés és a hatótáv. Saját felszerelés.","A pozdorjalapból burkolat, a műanyagból ragasztó készülhet."][menu]
 	label(159,588,note,PALE,17,955)
 	label(159,628,"W / S   •   D-pad   •   E / A  választás   •   Esc / B  vissza",GREEN,16,955)
@@ -276,12 +292,12 @@ func draw_front():
 	draw_texture_rect(backshade,area,false)
 	draw_rect(Rect2(0,0,1280,5),GOLD)
 	for i in range(3):draw_line(Vector2(80+9*i,65),Vector2(88+9*i,43),GOLD,5,true)
-	label(122,62,"HATÁRVIDÉK    /    0.0.4",GOLD,16)
+	label(122,62,"HATÁRVIDÉK    /    0.0.5",GOLD,16)
 	if page==0:
 		headline(71,161,"DEAD",Color("f7f1df"),88)
 		headline(72,235,"CONTRACT",Color("f7f1df"),71)
 		label(78,269,"FELÚJÍTÁS    •    TÚLÉLÉS    •    KOOPERÁCIÓ",MINT,14)
-		var resume=FileAccess.file_exists(game.SAVE) or FileAccess.file_exists("user://save_campaign.json")
+		var resume=FileAccess.file_exists(game.SAVE) or FileAccess.file_exists("user://save_campaign_004.json") or FileAccess.file_exists("user://save_campaign.json")
 		var labels=["Folytatás" if resume else "Kampány indítása","Barátok és közös játék","Profil  /  "+(l.nickname if l.nickname!="" else "Regisztráció"),"Grafika  /  "+("Takarékos" if game.low else "Részletes"),"Kilépés"]
 		for i in range(labels.size()):item(menu_rect(i),labels[i],i)
 		panel(Rect2(848,582,372,89),Color("0a161ae9"),Color("586761"))
@@ -487,7 +503,8 @@ func _draw():
 		return
 	var a=g.my()
 	var p=a.p
-	if menu not in [-2,4] and ((menu==-1 and not g.at_car(p)) or (menu>=0 and g.workshop(p)!=menu)):close_panel()
+	if menu in [-1,5] and (not g.at_car(p) or (menu==5 and g.zone!=0)):close_panel()
+	if menu in [0,1,2,3] and g.workshop(p)!=menu:close_panel()
 	var room=g.room_at(p)
 	panel(Rect2(20,18,415,142))
 	label(39,46,"HÁZ %02d / 10   •   %d%%   •   %d/5"%[g.house+1,g.percent(),g.actors.size()],GREEN,17)
@@ -507,7 +524,7 @@ func _draw():
 	panel(Rect2(986,18,274,144))
 	var tint=ORANGE if g.night() else GREEN
 	panel(Rect2(477,20,335,57))
-	label(478,56,"%d. nap   %s  %s"%[g.day_num,"ÉJSZAKA" if g.night() else "NAPPAL",g.remaining()],tint,19,333,true)
+	label(478,56,"%d. nap   %s  %s"%[g.calendar_day(),"ÉJSZAKA" if g.night() else "NAPPAL",g.clock_text()],tint,19,333,true)
 	label(1004,46,"MŰHELYEK" if g.zone==0 else "GYŰJTÉS",GREEN,16)
 	for i in range(g.depots.size()):
 		var q=Vector2(1045,103)
@@ -519,8 +536,8 @@ func _draw():
 		if n[3]>0:continue
 		var d=n[0]-p
 		var pos=Vector2(d.x,d.z)*2.6
-		if g.zone==0 and pos.length()>44:continue
-		draw_circle(Vector2(1045,103)+pos.limit_length(44),3 if g.zone>0 else 1.15,PALE if g.zone>0 else Color("8ba58f"))
+		if pos.length()>44:continue
+		draw_circle(Vector2(1045,103)+pos.limit_length(44),1.75 if g.zone>0 else 1.15,PALE if g.zone>0 else Color("8ba58f"))
 	var home=Vector2(1045,103)+(Vector2(g.car.x-p.x,g.car.z-p.z)*2.6).limit_length(43)
 	draw_rect(Rect2(home-Vector2(4,4),Vector2(8,8)),Color("54dfff"),false,2)
 	draw_circle(Vector2(1045,103),3,Color.WHITE)
@@ -560,9 +577,11 @@ func _draw():
 			var w=g.view.unproject_position(positions[i]+Vector3.UP*(2.3 if i==0 else 2.8))
 			if w.x>88 and w.x<1175 and w.y>151 and w.y<488:
 				tag(w,"AUTÓ" if i==0 else str(i)+"  "+g.SHOPS[i-1],Color("54dfff") if i==0 else GREEN)
-	if g.at_car(p):guide="Autó  /  Válassz úti célt a térképen"
+	if g.at_car(p):guide="Autó  /  Utazás és fejlesztés" if g.zone==0 else "Autó  /  Vissza a főházhoz"
 	elif g.zone==1:guide="Sárga kör • belépésenként 0,02% esély segélycsomagra"
 	elif g.zone==4:guide="A polcok alatt menj be • keresd a festékes vödröket!"
+	elif g.zone==5:guide="A kútoszlopokat, roncsokat és bolti állványokat is bonthatod."
+	elif g.zone==6:guide="A bútorok és a konyhai gépek is szétszedhetők."
 	elif g.zone!=0:guide="Gyűjts a jelölt pontokon • a kék négyzet az autó"
 	elif face>=0:
 		guide=g.SIDES[face]+"  /  "
@@ -591,18 +610,6 @@ func _draw():
 		label(x,684,str(g.bag[i]),Color.WHITE,23)
 	label(679,672,g.notice(a) if g.server else g.report,PALE,15,396)
 	button(STOCK_BUTTON,("Y  " if Input.get_connected_joypads().size() else "I  ")+"Készlet",false)
-	if not game.paused:
-		for i in range(g.loot.size()):
-			var n=g.loot[i]
-			if n[3]>0 or n[0].distance_to(p)>2.1:continue
-			var screen=g.view.unproject_position(n[0]+Vector3.UP*1.14)
-			if absf(screen.x-640)<94:screen.y=minf(screen.y,248)
-			if screen.y<175 or screen.y>506:continue
-			panel(Rect2(screen.x-62,screen.y-28,124,39))
-			label(screen.x-60,screen.y-7,g.MATERIALS[n[1]],PALE,15,120,true)
-			draw_rect(Rect2(screen.x-54,screen.y+1,108,4),Color("28432e"))
-			draw_rect(Rect2(screen.x-54,screen.y+1,n[2]*36,4),GREEN)
-			break
 	if DisplayServer.is_touchscreen_available() or finger>=0 or OS.has_feature("android"):
 		draw_circle(JOY,82,INK)
 		draw_arc(JOY,82,0,TAU,55,GREEN,2)

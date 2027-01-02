@@ -2,7 +2,7 @@ extends Node3D
 const Art = preload("res://scripts/art.gd")
 const Interface = preload("res://scripts/interface.gd")
 const PORT = 24567
-var SAVE = "user://save_campaign_004.json"
+var SAVE = "user://save_campaign_005.json"
 const PHASE = ["Biztosítás", "Bontás", "Gépészet", "Burkolás", "Átadás"]
 const ROOMS = ["Műhely","Konyha","Fürdő","Nappali","Háló","Előtér","Kamra","Iroda"]
 var houses = []
@@ -56,9 +56,9 @@ var net_buffer=PackedByteArray()
 var frame_seq=-1
 var expected_index=0
 
-const SITES=["Főház","Roncstelep","Fatelep","Építőanyag-telep","Barkácsáruház"]
+const SITES=["Főház","Roncstelep","Fatelep","Építőanyag-telep","Barkácsáruház","Benzinkút","Étterem"]
 const SHOPS=["Gépműhely","Asztalosműhely","Fegyverműhely","Szerelőműhely"]
-const MATERIALS=["Fa","Gépészet","Burkolat","Lőszer","Műanyag","Hulladékfa","Ragasztó","Motor","Vas","Gumi","Pozdorjalap","Rothadt hús","Medkit","Festék"]
+const MATERIALS=["Fa","Gépészet","Burkolat","Lőszer","Műanyag","Hulladékfa","Ragasztó","Motor","Vashulladék","Gumi","Pozdorjalap","Rothadt hús","Medkit","Festék"]
 const SUPPLY=[[],[4,5,7,8,9,6,3,8,5,4,9,7],[0,5,0,6,0,5,0,6,5,0,6,0],[1,2,1,2,6,1,2,4,8,3,2,1],[13,13,13,13,8,13,13,4,0,13,13,6]]
 const YIELD=[5,6,6,18,4,6,3,1,4,3,1,1,1,2]
 const DAY=900*60
@@ -66,8 +66,8 @@ const CYCLE=1200*60
 var sun_tick=0
 var day_num=1
 var zone=0
-var visits=[0,0,0,0,0]
-var stock=[[],[],[],[],[]]
+var visits=[0,0,0,0,0,0,0]
+var stock=[[],[],[],[],[],[],[]]
 var machines=[false,false]
 var gun=0
 var melee=0
@@ -224,7 +224,7 @@ func drop_tick():
 			award(nearest,8,12)
 			air_ticks=-1
 			entered=true
-			report="+4 medkit  +60 lőszer  +12 vas"
+			report="+4 medkit  +60 lőszer  +12 vashulladék"
 			shots.append([DROP,DROP,5])
 			save_game()
 	elif dist>2.65:entered=false
@@ -361,9 +361,15 @@ func migrate_progress():
 func night():
 	return sun_tick>=DAY
 
-func remaining():
-	var s=ceili(((CYCLE if night() else DAY)-sun_tick)/60.0)
-	return "%02d:%02d"%[int(s/60),s%60]
+func minute_of_day():
+	return (240+int(sun_tick/50))%1440
+
+func clock_text():
+	var minute=minute_of_day()
+	return "%02d:%02d"%[int(minute/60),minute%60]
+
+func calendar_day():
+	return day_num+(1 if minute_of_day()<240 else 0)
 
 func remaining_loot():
 	var total=0
@@ -371,7 +377,7 @@ func remaining_loot():
 		if not n[3]:total+=1
 	return total
 
-const TRASH=94
+const TRASH=174
 
 func scatter():
 	var rng=RandomNumberGenerator.new()
@@ -385,7 +391,10 @@ func scatter():
 		if (absf(p.x)<1.45 and p.z<depth+5) or p.distance_to(car)<3.15 or p.distance_to(spawn)<2.35:continue
 		if absf(p.z-depth-1)<2 and absf(p.x)<width*.5+4:continue
 		if depots.any(func(d):return absf(p.x-d.x)<3.86 and absf(p.z-d.z)<2.86):continue
-		if loot.any(func(n):return p.distance_to(n[0])<2.32):continue
+		if loot.size()>=start+94:
+			if absf(absf(p.x)-12)<3.7 and absf(p.z-depth-10)<2.5:continue
+			if loot.any(func(n):return p.distance_squared_to(n[0])<3.6):continue
+		elif loot.any(func(n):return p.distance_to(n[0])<2.32):continue
 		loot.append([p,kinds[(loot.size()-start)%kinds.size()],0,0])
 
 func make_site():
@@ -399,10 +408,10 @@ func make_site():
 			var off=[Vector3(-3,0,-1),Vector3(-4.6,0,1),Vector3(-2,0,2.4),Vector3(6,0,2.5)][i]
 			loot.append([spawn+off,i,0,0])
 		scatter()
-	elif zone==4:
+	elif zone>=4:
 		spawn=Vector3(0,0,8)
 		car=spawn+Vector3(3.9,0,0)
-		warehouse_loot()
+		if zone==4:warehouse_loot()
 	else:
 		spawn=Vector3(0,0,8)
 		car=spawn+Vector3(3.9,0,0)
@@ -412,6 +421,9 @@ func make_site():
 			var x=(i%4-1.5)*4.2+rng.randf_range(-.7,.7)
 			var z=4-floor(i/4.0)*5+rng.randf_range(-.65,.65)
 			loot.append([Vector3(x,0,z),SUPPLY[zone][(i+visits[zone]-1)%SUPPLY[zone].size()],0,0])
+	preload("res://scripts/salvage.gd").populate(self)
+
+func restore_stock():
 	if stock[zone].size()<=loot.size():
 		for i in range(stock[zone].size()):
 			loot[i][2]=int(stock[zone][i][0])
@@ -419,6 +431,15 @@ func make_site():
 
 func remember():
 	stock[zone]=loot.map(func(n):return [n[2],n[3]])
+
+func bounds_for(n):
+	return n[5] if n.size()>4 else Vector3(1.09,.76,.87)
+
+func gap_squared(n,p):
+	var h=bounds_for(n)*.5
+	var dx=maxf(0,absf(n[0].x-p.x)-h.x)
+	var dz=maxf(0,absf(n[0].z-p.z)-h.z)
+	return dx*dx+dz*dz
 
 func set_crate(i):
 	loot_bodies[i].collision_layer=1 if loot[i][3]==0 else 0
@@ -434,7 +455,7 @@ func workshop(p):
 	return -1
 
 func destinations():
-	return [1,2,3,4] if zone==0 else [0]
+	return [1,2,3,4,5,6] if zone==0 else [0]
 
 func travel(id,to):
 	if loading or not actors.has(id) or not at_car(actors[id].p) or to not in destinations():return false
@@ -471,6 +492,32 @@ func arrive():
 
 func site_name():
 	return plan.name if zone==0 else "%s  /  %02d"%[SITES[zone],visits[zone]]
+
+var vehicle_levels=[0,0,0]
+
+func hit_count(n):
+	return 6-vehicle_levels[1] if n.size()>4 else 3
+
+func garage_rows():
+	var rows=[]
+	for i in range(3):
+		var lv=vehicle_levels[i]
+		var cost=[{8:6+4*lv,5:4+3*lv,4:3+lv},{7:1+lv,8:8+4*lv,9:4+lv},{1:4+2*lv,8:3+2*lv,4:3+2*lv}][i]
+		rows.append([["Tetőkosár","Csörlő","Fényszórósor"][i]+"  •  %d/3"%lv,cost,lv<3])
+	return rows
+
+func upgrade_vehicle(id,index):
+	if loading or not actors.has(id) or zone!=0 or index<0 or index>=3:return false
+	var a=actors[id]
+	var row=garage_rows()[index]
+	if not at_car(a.p) or not affordable(row,a):return false
+	for k in row[1]:pocket(a)[k]-=row[1][k]
+	vehicle_levels[index]+=1
+	shots.append([car,car+Vector3.UP,2])
+	report="Az autó elkészült • "+garage_rows()[index][0]
+	changed=true
+	save_game()
+	return true
 
 func recipes(shop,id=0):
 	var user=actors.get(id if id!=0 else local_id,{})
@@ -533,7 +580,8 @@ func choose(shop:int,index:int,stamp:int):
 	if not server or stamp!=transit:return
 	var id=multiplayer.get_remote_sender_id()
 	if id==0:id=1
-	if shop==-4 and actors.has(id):pack_up(actors[id])
+	if shop==5:upgrade_vehicle(id,index)
+	elif shop==-4 and actors.has(id):pack_up(actors[id])
 	elif shop==-3:care_for(id,index)
 	elif shop==-1:travel(id,index)
 	elif shop>=0:craft(id,shop,index)
@@ -573,7 +621,7 @@ func _ready():
 			print("Kérelem engedélyezése • ",args[index])
 		get_tree().quit()
 		return
-	if dedicated:SAVE="user://dedicated_004.json"
+	if dedicated:SAVE="user://dedicated_005.json"
 	lan.setup(dedicated)
 	var cfg=ConfigFile.new()
 	cfg.load("user://display.cfg")
@@ -652,6 +700,7 @@ func rebuild():
 			progress.append(0)
 	make_site()
 	art.world(self)
+	restore_stock()
 	for i in range(loot.size()):set_crate(i)
 	create_grid()
 	changed = false
@@ -679,7 +728,9 @@ func create_grid():
 	grid.fill_solid_region(grid.region,false)
 	var obstacles=blockers.duplicate()
 	for n in loot:
-		if not n[3]:obstacles.append(Rect2(n[0].x-.545,n[0].z-.435,1.09,.87))
+		if not n[3]:
+			var sz=bounds_for(n)
+			obstacles.append(Rect2(n[0].x-sz.x*.5,n[0].z-sz.z*.5,sz.x,sz.z))
 	for b in obstacles:
 		var r = b.grow(.35)
 		for x in range(ceili(r.position.x*2),floori(r.end.x*2)+1):
@@ -884,10 +935,16 @@ func player_tick(a,dt):
 	a.harvest-=dt
 	a.shot-=dt
 	var near=-1
-	var reach=2.1*2.1
+	var reach=1.58*1.58
 	for i in range(loot.size()):
-		var d=a.p.distance_squared_to(loot[i][0])
-		if d<reach and loot[i][3]<=0 and materials[loot[i][1]]<capacity(a) and visible_line(a.p,loot[i][0]):
+		var n=loot[i]
+		if n[3] or a.p.distance_squared_to(n[0])>26 or materials[n[1]]>=capacity(a):continue
+		var d=gap_squared(n,a.p)
+		if d>=reach:continue
+		var h=bounds_for(n)*.5
+		var edge=Vector3(clampf(a.p.x,n[0].x-h.x,n[0].x+h.x),0,clampf(a.p.z,n[0].z-h.z,n[0].z+h.z))
+		var query=PhysicsRayQueryParameters3D.create(a.p+Vector3.UP*1.15,edge+Vector3.UP*1.15,1,[loot_bodies[i].get_rid()])
+		if d<.0001 or get_world_3d().direct_space_state.intersect_ray(query).is_empty():
 			near=i
 			reach=d
 	if near>=0 and a.harvest<=0:
@@ -898,16 +955,22 @@ func player_tick(a,dt):
 		a.rot=atan2(toward.x,toward.z)
 		noise=minf(100,noise+4.0/sqrt(actors.size()))
 		node[2]+=1
-		if node[2]>=3:
+		if node[2]>=hit_count(node):
 			var kind=node[1]
 			var gain=harvest_amount(kind,near,a)
+			if node.size()>4:gain+=3
+			if zone>0 and kind not in [3,KIT]:gain+=vehicle_levels[0]
 			gain=award(a,kind,gain)
+			var extra=""
+			if node.size()>4 and node[6]>=0:
+				var count=award(a,node[6],1 if node[6]==7 else 2)
+				if count:extra="  +%d %s"%[count,MATERIALS[node[6]]]
 			node[2]=0
 			node[3]=1
 			set_crate(near)
 			grid_dirty=true
 			shots.append([a.p,a.p,5])
-			a.notice="+%d %s"%[gain,MATERIALS[kind]]
+			a.notice="+%d %s"%[gain,MATERIALS[kind]]+extra
 			a.until=clock+1.4
 			mark_save()
 		shots.append([a.p+Vector3.UP,node[0]+Vector3.UP*.4,3 if node[1] in [0,5] else 0])
@@ -1192,7 +1255,7 @@ func snapshot(viewer=1):
 	var timers=[]
 	for n in loot:timers.append([n[2],n[3]])
 	var personal=actors.get(viewer,{"hp":100,"pick":0})
-	return [house,progress,pocket(personal),level(personal,"pack"),barrier,noise,wave,done,quick,notice(personal),compact_units(actors),compact_units(enemies),timers,shots,sun_tick,day_num,zone,visits,machines,level(personal,"gun"),level(personal,"melee"),route,loading,transit,personal.pick,fed,vitality,dog_packet(),personal.hp,walls,air_ticks]
+	return [house,progress,pocket(personal),level(personal,"pack"),barrier,noise,wave,done,quick,notice(personal),compact_units(actors),compact_units(enemies),timers,shots,sun_tick,day_num,zone,visits,machines,level(personal,"gun"),level(personal,"melee"),route,loading,transit,personal.pick,fed,vitality,dog_packet(),personal.hp,walls,air_ticks,vehicle_levels]
 
 @rpc("authority","call_remote","unreliable_ordered",3)
 func receive(seq:int,idx:int,total:int,raw_size:int,chunk:PackedByteArray):
@@ -1206,8 +1269,8 @@ func receive(seq:int,idx:int,total:int,raw_size:int,chunk:PackedByteArray):
 	expected_index+=1
 	if expected_index<total:return
 	var s=bytes_to_var(net_buffer.decompress(raw_size))
-	if not s is Array or s.size()!=31:return
-	var refresh=walls!=s[29] or zone!=s[16] or machines!=s[18] or transit!=s[23] or house!=s[0] or barrier!=s[4] or quick!=s[8]
+	if not s is Array or s.size()!=32:return
+	var refresh=vehicle_levels!=s[31] or walls!=s[29] or zone!=s[16] or machines!=s[18] or transit!=s[23] or house!=s[0] or barrier!=s[4] or quick!=s[8]
 	var prior=progress
 	house=s[0]
 	progress=s[1]
@@ -1231,6 +1294,7 @@ func receive(seq:int,idx:int,total:int,raw_size:int,chunk:PackedByteArray):
 	transit=s[23]
 	walls=s[29]
 	air_ticks=s[30]
+	vehicle_levels=s[31]
 	fed=s[25]
 	vitality=s[26]
 	dog=s[27]
@@ -1260,7 +1324,7 @@ func save_game():
 	for z in enemies.values():mobs.append([z.p.x,z.p.z,z.hp,z.follow,z.source])
 	remember()
 	for a in actors.values():record(a)
-	var data=[house,progress,bag,backpack,barrier,noise,wave,done,quick,mobs,stock,sun_tick,day_num,zone,visits,machines,gun,melee,actors[1].pick if actors.has(1) else saved_pick,fed,vitality,actors[1].hp if actors.has(1) else saved_hp,walls,air_ticks,entered,profiles]
+	var data=[house,progress,bag,backpack,barrier,noise,wave,done,quick,mobs,stock,sun_tick,day_num,zone,visits,machines,gun,melee,actors[1].pick if actors.has(1) else saved_pick,fed,vitality,actors[1].hp if actors.has(1) else saved_hp,walls,air_ticks,entered,profiles,vehicle_levels]
 	var f=FileAccess.open(SAVE+".tmp",FileAccess.WRITE)
 	if not f:
 		report="Mentési hiba"
@@ -1272,14 +1336,15 @@ func save_game():
 
 func read_save():
 	var src=SAVE
+	if not FileAccess.file_exists(src) and not testing:src="user://dedicated_004.json" if dedicated else "user://save_campaign_004.json"
 	if not FileAccess.file_exists(src) and not testing and not dedicated:src="user://save_campaign.json"
 	if not FileAccess.file_exists(src):return
 	var s=JSON.parse_string(FileAccess.get_file_as_string(src))
-	if not s is Array or s.size() not in [11,18,22,26] or int(s[0]) not in range(10):return
+	if not s is Array or s.size() not in [11,18,22,26,27] or int(s[0]) not in range(10):return
 	house=int(s[0])
 	progress=s[1].map(func(i):return int(i))
 	bag=s[2].map(func(i):return int(i))
-	backpack=clampi(int(s[3]),0,4) if s.size()==26 else 0
+	backpack=clampi(int(s[3]),0,4) if s.size()>=26 else 0
 	barrier=s[4]
 	noise=s[5]
 	wave=s[6]
@@ -1293,11 +1358,12 @@ func read_save():
 		fed=int(s[19])
 		vitality=int(s[20])
 		saved_hp=int(s[21])
-	if s.size()==26:
+	if s.size()>=26:
 		walls=s[22].map(func(i):return int(i))
 		air_ticks=int(s[23])
 		entered=s[24]
 		profiles=s[25]
+		if s.size()==27:vehicle_levels=s[26].map(func(i):return clampi(int(i),0,3))
 	else:
 		bag.append(0)
 		if done or wave:walls=[2,2,2,2]
@@ -1312,7 +1378,7 @@ func read_save():
 	day_num=int(s[12])
 	zone=int(s[13])
 	visits=s[14].map(func(i):return int(i))
-	if s.size()<26:
+	while visits.size()<SITES.size():
 		visits.append(0)
 		stock.append([])
 	machines=s[15]
@@ -1321,6 +1387,7 @@ func read_save():
 	for v in s[9]:enemy(Vector3(v[0],0,v[1]),v[3],int(v[4]),int(v[2]))
 
 func reset_campaign(fast):
+	vehicle_levels=[0,0,0]
 	clear_dog()
 	backpack=0
 	saved_pick=0
@@ -1343,8 +1410,8 @@ func reset_campaign(fast):
 	sun_tick=0
 	day_num=1
 	zone=0
-	visits=[0,0,0,0,0]
-	stock=[[],[],[],[],[]]
+	visits=[0,0,0,0,0,0,0]
+	stock=[[],[],[],[],[],[],[]]
 	machines=[false,false]
 	gun=0
 	melee=0
@@ -1478,7 +1545,7 @@ func check():
 		house=i
 		progress=[]
 		rebuild()
-		ok=ok and rooms.size()==2*plan.cols and loot.size()==4+TRASH
+		ok=ok and rooms.size()==2*plan.cols and loot.size()>=4+TRASH
 		for r in range(rooms.size()):
 			ok=ok and room_at(rooms[r])==r
 			progress[r]=5*batches()
@@ -1573,19 +1640,19 @@ func test_trip(to):
 func test_sites():
 	var a=actors[1]
 	print("Home pickups ",loot.size())
-	if loot.size()!=TRASH+4 or not grid.is_point_solid(grid_point(loot[5][0])):return false
+	if loot.size()<TRASH+4 or not grid.is_point_solid(grid_point(loot[5][0])):return false
 	for site in depots+[car-Vector3(2.85,0,0)]:
 		if grid.get_point_path(grid_point(spawn),grid_point(site)).is_empty():return false
 	if travel(1,1):return false
 	noise=99
 	sun_tick=DAY-2
 	simulate(1.0/60)
-	if not enemies.is_empty() or night() or remaining()!="00:01":return false
+	if not enemies.is_empty() or night() or clock_text()!="21:59":return false
 	time_step()
-	if not night() or enemies.is_empty() or remaining()!="05:00":return false
+	if not night() or enemies.is_empty() or clock_text()!="22:00":return false
 	sun_tick=CYCLE-1
 	time_step()
-	if night() or day_num!=2 or not enemies.is_empty() or remaining()!="15:00":return false
+	if night() or day_num!=2 or not enemies.is_empty() or clock_text()!="04:00":return false
 	a.p=loot[5][0]+Vector3(0,0,1.15)
 	for i in range(3):player_tick(a,.42)
 	create_grid()
@@ -1594,13 +1661,18 @@ func test_sites():
 	for i in range(3000):time_step()
 	rebuild_keep_loot()
 	if loot[5][3]!=1:return false
-	for to in [1,2,3,4,1]:
+	for to in [1,2,3,4,5,6,1]:
 		if not test_trip(to):return false
-		if remaining_loot()!=12:return false
+		bag=empty_pack()
+		print("SALVAGE ",zone," ",remaining_loot())
+		if remaining_loot()<55:return false
 		for i in range(loot.size()):
-			a.p=loot[i][0]+Vector3(0,0,1.09)
-			for j in range(3):player_tick(a,.42)
-		if remaining_loot()>0:return false
+			a.p=loot[i][0]
+			for j in range(hit_count(loot[i])):player_tick(a,.42)
+		if remaining_loot()>0:
+			print("NOT HARVESTED ",loot.filter(func(n):return not n[3]).slice(0,3))
+			return false
+		bag[3]=48
 		if not test_trip(0) or loot[5][3]!=1:return false
 	print("Round trips OK")
 	a.p=depots[1]
@@ -1787,7 +1859,7 @@ func photos():
 	arrive()
 	a.p=Vector3(0,0,7)
 	await picture(4)
-	a.p=Vector3(-3.7,0,-6.8)
+	a.p=Vector3(0,0,-4.3)
 	await picture(5)
 	route=1
 	arrive()
@@ -1802,4 +1874,32 @@ func photos():
 	await picture(7)
 	a.p=rooms[0]+Vector3(0,0,1.1)
 	await picture(8)
+	a.p=car-Vector3(2.85,0,0)
+	bag[8]=42
+	bag[7]=3
+	bag[5]=12
+	ui.open_panel(5)
+	await picture(9)
+	ui.close_panel()
+	vehicle_levels=[3,3,3]
+	route=5
+	arrive()
+	a.p=Vector3(-2,0,2.1)
+	await picture(10)
+	route=6
+	arrive()
+	a.p=Vector3(0,0,-5.65)
+	await picture(11)
+	route=1
+	arrive()
+	a.p=Vector3(-9,0,-4)
+	await picture(12)
+	sun_tick=DAY+2400
+	a.p=car-Vector3(2.85,0,0)
+	await picture(13)
+	route=5
+	arrive()
+	sun_tick=21000
+	a.p=Vector3(0,0,-4)
+	await picture(14)
 	get_tree().quit()
