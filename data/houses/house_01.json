@@ -1,0 +1,10 @@
+{
+  "name": "Munkásszállás",
+  "repair": "Szellőzés",
+  "cols": 2,
+  "width": 5.7,
+  "depth": 5,
+  "radius": 22,
+  "danger": 1.0,
+  "accent": "b55934"
+}

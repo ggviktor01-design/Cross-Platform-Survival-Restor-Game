@@ -1,0 +1,10 @@
+{
+  "name": "Erdészház",
+  "repair": "Gerendázat",
+  "cols": 3,
+  "width": 5.7,
+  "depth": 6.2,
+  "radius": 34,
+  "danger": 1.48,
+  "accent": "457754"
+}

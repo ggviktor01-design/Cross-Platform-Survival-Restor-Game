@@ -1,0 +1,10 @@
+{
+  "name": "Karanténvilla",
+  "repair": "Szűrőrendszer",
+  "cols": 4,
+  "width": 6.45,
+  "depth": 7,
+  "radius": 32,
+  "danger": 2.08,
+  "accent": "465f67"
+}

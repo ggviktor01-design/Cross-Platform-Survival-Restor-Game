@@ -1,0 +1,10 @@
+{
+  "name": "Panelstúdió",
+  "repair": "Nyomóvezeték",
+  "cols": 3,
+  "width": 5.9,
+  "depth": 4.9,
+  "radius": 27,
+  "danger": 1.6,
+  "accent": "797580"
+}

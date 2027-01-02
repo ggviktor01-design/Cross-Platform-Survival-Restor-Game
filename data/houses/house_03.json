@@ -1,0 +1,10 @@
+{
+  "name": "Sorházi lakás",
+  "repair": "Lépcsőházi elosztó",
+  "cols": 3,
+  "width": 5.2,
+  "depth": 4.7,
+  "radius": 24,
+  "danger": 1.24,
+  "accent": "417778"
+}
